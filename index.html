@@ -1582,10 +1582,19 @@ const wmapReady = Promise.all([
   fetch('oggetti.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
 ]).then(([j, cat]) => { WCAT = cat || {}; if (j && !woods) WMAP = readWoodMap(j); }).catch(e => console.warn('mappa del livello 2', e)).then(() => { wmapPending = false; });
 
+// attorno alla mappa c'è l'oceano: se la terra arriva al bordo si aggiungono 12 m di mare (lettera o, fondo a -9 m)
+function seaAround(j){
+  const t = j.terreno.righe, land = r => /[^o]/.test(r); if (!land(t[0]) && !land(t[t.length - 1]) && !t.some(r => r[0] !== 'o' || r[r.length - 1] !== 'o')) return;
+  const P = 12, pad = (rows, n, side, full) => [...Array.from({length:n}, () => full), ...rows.map(r => side + r + side), ...Array.from({length:n}, () => full)];
+  const W = j.larghezza + P*2; j.terreno.righe = pad(t, P*2, 'o'.repeat(P*2), 'o'.repeat(W*2)); j.zona.righe = pad(j.zona.righe, P*2, '.'.repeat(P*2), '.'.repeat(W*2));
+  const bed = n => new Array(n).fill(-900); j.altezze.righe = [...Array.from({length:P}, () => bed(W + 1)), ...j.altezze.righe.map(r => [...bed(P), ...r, ...bed(P)]), ...Array.from({length:P}, () => bed(W + 1))];
+  j.larghezza = W; j.profondita += P*2; j.origine = {x:j.origine.x - P, z:j.origine.z - P};
+}
 function readWoodMap(j){
+  seaAround(j);
   const W = j.larghezza, H = j.profondita, X0 = j.origine.x, Z0 = j.origine.z, LW = W*2, LH = H*2, N = W + 1, LEVEL = j.livelloAcqua;
   const ter = new Uint8Array(LW*LH), zone = new Uint8Array(LW*LH), alt = new Float32Array(N*(H + 1)), dist = new Float32Array(LW*LH).fill(999);
-  const A = 97, R = 114;   // codici delle lettere a (acqua) e r (roccia)
+  const A = 97, O = 111;   // codici delle lettere a (acqua) e o (oceano)
   for (let k = 0, b = 0; b < LH; b++){ const t = j.terreno.righe[b], q = j.zona.righe[b]; for (let i = 0; i < LW; i++, k++){ ter[k] = t.charCodeAt(i); zone[k] = q[i] === '1' ? 1 : 0; } }
   for (let k = 0, b = 0; b <= H; b++){ const r = j.altezze.righe[b]; for (let i = 0; i <= W; i++, k++) alt[k] = r[i]/100; }
   const objs = j.oggetti, has = t => objs.some(o => o.tipo === t);
@@ -1596,7 +1605,7 @@ function readWoodMap(j){
     cell(x, z){ const i = Math.floor((x - X0)*2), b = Math.floor((z - Z0)*2); return i < 0 || b < 0 || i >= LW || b >= LH ? -1 : b*LW + i; },
     inZone(x, z){ const k = map.cell(x, z); return k >= 0 && zone[k] === 1; },
     far(x, z){ const k = map.cell(x, z); return k < 0 ? 999 : dist[k]; },   // metri dalla zona dove si cammina
-    ground(x, z){ const k = map.cell(x, z); if (k < 0) return null; const y = map.h(x, z); return y < LEVEL - .35 || (ter[k] === A && y < LEVEL - .1) ? null : y; },
+    ground(x, z){ const k = map.cell(x, z); if (k < 0) return null; const y = map.h(x, z); return ter[k] === O || y < LEVEL - .35 || (ter[k] === A && y < LEVEL - .1) ? null : y; },
     all:t => objs.filter(o => o.tipo === t), near:(t, x, z) => objs.reduce((d, o) => o.tipo === t ? Math.min(d, Math.hypot(o.x - x, o.z - z)) : d, 1e9), one:t => objs.find(o => o.tipo === t)};
   for (const o of objs) if (o.tipo === 'partenza' || o.tipo === 'salvataggio') for (let dz = -1; dz <= 1; dz += .5) for (let dx = -1; dx <= 1; dx += .5){ const k = map.cell(o.x + dx, o.z + dz); if (k >= 0 && ter[k] !== A) zone[k] = 1; }
   // stagni: l'acqua dipinta sopra la quota del fiume; si scava il fondo e si mette lo specchio
@@ -1616,8 +1625,8 @@ function readWoodMap(j){
   for (let k = 0; k < zone.length; k++){ if (ter[k] === A) zone[k] = 0; if (zone[k]) dist[k] = 0; }
   for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++){ let d = dist[k]; if (i) d = Math.min(d, dist[k-1] + .5); if (b){ d = Math.min(d, dist[k-LW] + .5); if (i) d = Math.min(d, dist[k-LW-1] + .707); if (i < LW-1) d = Math.min(d, dist[k-LW+1] + .707); } dist[k] = d; }
   for (let b = LH - 1, k = LW*LH - 1; b >= 0; b--) for (let i = LW - 1; i >= 0; i--, k--){ let d = dist[k]; if (i < LW-1) d = Math.min(d, dist[k+1] + .5); if (b < LH-1){ d = Math.min(d, dist[k+LW] + .5); if (i < LW-1) d = Math.min(d, dist[k+LW+1] + .707); if (i) d = Math.min(d, dist[k+LW-1] + .707); } dist[k] = d; }
-  // si cammina su tutta la mappa: fermano solo acqua, pareti ripide, muri e il bordo (3 m)
-  for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++) zone[k] = ter[k] !== A && i > 5 && b > 5 && i < LW - 6 && b < LH - 6 ? 1 : 0;
+  // si cammina su tutta la terra: fermano solo acqua, mare, pareti ripide e muri
+  for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++) zone[k] = ter[k] !== A && ter[k] !== O && i > 5 && b > 5 && i < LW - 6 && b < LH - 6 ? 1 : 0;
   // tronchi: caselle di 8 m, così si controllano solo quelli vicini
   const TK = v => Math.floor(v/8);
   map.addTrunk = t => { for (let b = TK(t.z - 3); b <= TK(t.z + 3); b++) for (let a = TK(t.x - 3); a <= TK(t.x + 3); a++){ const k = a*4096 + b; if (!map.trunks.has(k)) map.trunks.set(k, []); map.trunks.get(k).push(t); } };
@@ -1666,12 +1675,6 @@ function buildMapWoods(){
 
   // ---- alberi: altezza vera = scala dell'editor × 22 m (sequoia) o 16 m (acero) ----
   const trees = map.objs.filter(o => o.tipo === 'sequoia' || o.tipo === 'acero').map(o => ({x:o.x, z:o.z, acero:o.tipo === 'acero', h:(o.tipo === 'acero' ? 16 : 22)*o.scala, a:rad(o), d:map.far(o.x, o.z)}));
-  { const rand = mulberry32(4242), round = Math.round((W + H)*.5);   // fuori dalla mappa il bosco continua, così il bordo non si vede
-    for (let i = 0; i < round; i++){
-      const side = rand()*(2*W + 2*H), out = 4 + rand()*38; let x, z;
-      if (side < 2*W){ x = X0 + side % W; z = side < W ? Z0 - out : Z0 + H + out; } else { z = Z0 + (side - 2*W) % H; x = side - 2*W < H ? X0 - out : X0 + W + out; }
-      if (map.h(x, z) < -1) continue; const acero = rand() < .3; trees.push({x, z, acero, h:(acero ? 16 : 22)*(.8 + rand()*.5), a:rand()*6.28, d:999});
-    } }
   // gobba del suolo sotto le radici (mai dove si cammina) e ombra ai piedi
   const mound = new Float32Array(N*(H + 1)), dark = new Float32Array(N*(H + 1));
   for (const t of trees){
@@ -1704,7 +1707,7 @@ function buildMapWoods(){
   }
 
   // ---- terreno: una maglia di 1 m, a pezzi di 40 m (si disegnano solo quelli vicini e inquadrati) ----
-  const pos = new Float32Array(N*(H + 1)*3), uv = new Float32Array(N*(H + 1)*2), col = new Float32Array(N*(H + 1)*3), rock = new Float32Array(N*(H + 1)), idx = new Uint32Array(W*H*6), PIECE = 40, SKIRT = 110;
+  const pos = new Float32Array(N*(H + 1)*3), uv = new Float32Array(N*(H + 1)*2), col = new Float32Array(N*(H + 1)*3), rock = new Float32Array(N*(H + 1)), idx = new Uint32Array(W*H*6), PIECE = 40, SEA = 190;
   for (let b = 0, k = 0; b <= H; b++) for (let i = 0; i <= W; i++, k++){ pos[k*3] = X0 + i; pos[k*3+1] = map.alt[k]; pos[k*3+2] = Z0 + b; uv[k*2] = (X0 + i)/2.2; uv[k*2+1] = (Z0 + b)/2.2; }
   const quads = (i0, b0, i1, b1, out) => { let q = 0; for (let b = b0; b < b1; b++) for (let i = i0; i < i1; i++){ const a = b*N + i, d = a + N; out[q++] = a; out[q++] = d; out[q++] = a + 1; out[q++] = a + 1; out[q++] = d; out[q++] = d + 1; } return out; };
   const land = new THREE.BufferGeometry();
@@ -1720,33 +1723,32 @@ function buildMapWoods(){
   for (let b0 = 0; b0 < H; b0 += PIECE) for (let i0 = 0; i0 < W; i0 += PIECE){
     const i1 = Math.min(W, i0 + PIECE), b1 = Math.min(H, b0 + PIECE), g = new THREE.BufferGeometry(); let lo = 1e9, hi = -1e9;
     for (let b = b0; b <= b1; b++) for (let i = i0; i <= i1; i++){ const y = map.alt[b*N + i]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    if (hi < map.LEVEL - .5) continue;   // solo fondo del mare: non si vede
     for (const a in land.attributes) g.setAttribute(a, land.attributes[a]);
     g.setIndex(new THREE.BufferAttribute(quads(i0, b0, i1, b1, new Uint32Array((i1 - i0)*(b1 - b0)*6)), 1));
     const c = new V3(X0 + (i0 + i1)/2, (lo + hi)/2, Z0 + (b0 + b1)/2); g.boundingSphere = new THREE.Sphere(c, Math.hypot(i1 - i0, b1 - b0, hi - lo)/2);
     const m = new THREE.Mesh(g, landMat); m.name = 'Terreno del bosco'; m.receiveShadow = true; scene.add(m); pieces.push(m);
   }
-  // oltre il bordo il terreno prosegue uguale fin dentro la nebbia
-  { const sp = [], su = [], sc = [], sr_ = [], si = [], at = (k, dx, dz) => { sp.push(pos[k*3] + dx, pos[k*3+1], pos[k*3+2] + dz); su.push((pos[k*3] + dx)/2.2, (pos[k*3+2] + dz)/2.2); sc.push(col[k*3], col[k*3+1], col[k*3+2]); sr_.push(rock[k]); return sp.length/3 - 1; };
-    const strip = (ks, dx, dz, flip) => { let p = null; for (const k of ks){ const a = at(k, 0, 0), b = at(k, dx, dz); if (p) flip ? si.push(p[0], a, p[1], p[1], a, b) : si.push(p[0], p[1], a, a, p[1], b); p = [a, b]; } };
-    const row = b => Array.from({length:N}, (_, i) => b*N + i), colm = i => Array.from({length:H + 1}, (_, b) => b*N + i);
-    strip(row(0), 0, -SKIRT, true); strip(row(H), 0, SKIRT, false); strip(colm(0), -SKIRT, 0, false); strip(colm(W), SKIRT, 0, true);
-    for (const [k, sx, sz] of [[0, -1, -1], [W, 1, -1], [H*N, -1, 1], [H*N + W, 1, 1]]){ const a = at(k, 0, 0), b = at(k, sx*SKIRT, 0), c = at(k, 0, sz*SKIRT), d = at(k, sx*SKIRT, sz*SKIRT); sx*sz > 0 ? si.push(a, c, b, b, c, d) : si.push(a, b, c, c, b, d); }
-    const g = new THREE.BufferGeometry(); for (const [n, l, z] of [['position', sp, 3], ['uv', su, 2], ['color', sc, 3], ['aRock', sr_, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, z)); g.setIndex(si); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, landMat); m.name = 'Terreno oltre il bordo'; m.frustumCulled = false; scene.add(m); }
-
   // ---- acqua: il fiume (ovunque il suolo scende sotto la sua quota) e gli stagni dipinti ----
   const rc = cv(128), rg = rc.getContext('2d'); rg.fillStyle = '#527b78'; rg.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 64; i++){ const x = (i*37.31)%128, y = (i*21.73)%128; rg.fillStyle = i%4 ? 'rgba(170,207,193,.12)' : 'rgba(26,53,60,.23)'; rg.fillRect(x, y, 10 + i%21, 1 + i%2); if (x + 30 >= 128) rg.fillRect(x - 128, y, 10 + i%21, 1 + i%2); }
-  const rt = tex(rc, true), waterMat = std('#4c7775', {map:rt, emissive:lin('#214044'), emissiveIntensity:.27, roughness:.44}), wpos = [], wuv = [];
-  const sheet = (x0, z0, x1, z1, y) => { for (const [x, z] of [[x0,z0],[x0,z1],[x1,z0],[x1,z0],[x0,z1],[x1,z1]]){ wpos.push(x, y, z); wuv.push(x/8.3, z/7); } };
-  sheet(X0 - SKIRT, Z0 - SKIRT, X0 + W + SKIRT, Z0 + H + SKIRT, map.LEVEL);
+  const rt = tex(rc, true), waterMat = std('#4c7775', {map:rt, emissive:lin('#214044'), emissiveIntensity:.27, roughness:.44, vertexColors:true}), wpos = [], wuv = [], wcol = [];
+  const sheet = (x0, z0, x1, z1, y) => { for (const [x, z] of [[x0,z0],[x0,z1],[x1,z0],[x1,z0],[x0,z1],[x1,z1]]){ wpos.push(x, y, z); wuv.push(x/8.3, z/7); wcol.push(1, 1, 1); } };
+  // l'oceano arriva oltre la nebbia: blu al largo, color fiume dentro la terra
+  { const STEP = 10, gx = Math.ceil((W + SEA*2)/STEP), gz = Math.ceil((H + SEA*2)/STEP), blue = new Float32Array((gx + 1)*(gz + 1));
+    for (let b = 0; b <= gz; b++) for (let a = 0; a <= gx; a++){
+      let n = 0, t = 0; for (let v = -9; v <= 9; v += 3) for (let u = -9; u <= 9; u += 3){ const k = map.cell(X0 - SEA + a*STEP + u, Z0 - SEA + b*STEP + v); t++; if (k < 0 || ter[k] === 111) n++; }
+      blue[b*(gx + 1) + a] = sstep(.1, .6, n/t);
+    }
+    const put1 = (a, b) => { const x = X0 - SEA + a*STEP, z = Z0 - SEA + b*STEP, f = blue[b*(gx + 1) + a]; wpos.push(x, map.LEVEL, z); wuv.push(x/8.3, z/7); wcol.push(1 + f*3, 1 + f*4, 1 + f*9.5); };
+    for (let b = 0; b < gz; b++) for (let a = 0; a < gx; a++){ put1(a, b); put1(a, b + 1); put1(a + 1, b); put1(a + 1, b); put1(a, b + 1); put1(a + 1, b + 1); } }
   for (const p of map.ponds){
     const wide = new Set(); for (const k of p.cells) for (const d of [0, 1, -1, LW, -LW]) wide.add(k + d);
     const ks = [...wide].sort((a, b) => a - b); let s = ks[0], e = s;
     const flush = () => { const i = s % LW, b = s/LW|0; sheet(X0 + i/2, Z0 + b/2, X0 + (i + e - s + 1)/2, Z0 + (b + 1)/2, p.y); };
     for (let q = 1; q <= ks.length; q++){ if (ks[q] === e + 1 && (ks[q] % LW)) e = ks[q]; else { flush(); s = e = ks[q]; } }
   }
-  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2)); wg.computeVertexNormals();
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2)); wg.setAttribute('color', new THREE.Float32BufferAttribute(wcol, 3)); wg.computeVertexNormals();
   const water = new THREE.Mesh(wg, waterMat); water.name = 'Acqua del bosco'; water.frustumCulled = false; scene.add(water);
   const mist = new THREE.Mesh(new THREE.PlaneGeometry(W + 10, H*.7), new THREE.MeshBasicMaterial({color:lin('#85b7b0'), map:T_MIST, transparent:true, opacity:.35, depthWrite:false}));
   mist.rotation.x = -Math.PI/2; mist.position.set(X0 + W/2, map.LEVEL - .4, Z0 + H/2); scene.add(mist);
@@ -3999,7 +4001,7 @@ function enterWoods(fromStart = false){
     if (WMAP) try { buildMapWoods(); } catch(e){ console.error('mappa del livello 2: uso quella di sempre', e); woodGround = null; SURF.length = 0; }
     if (!woodGround) buildBeyondGate();
     RUINS.visible = false;
-    scene.background = lin('#accac3');
+    scene.background = lin('#a2c2b9');   // uguale alla nebbia: il mare sfuma nel cielo senza riga
     scene.fog.color.copy(lin('#a2c2b9')); scene.fog.near = 26; scene.fog.far = 118;
     hemisphere.color.copy(lin('#d9f3ed')); hemisphere.groundColor.copy(lin('#526044')); hemisphere.intensity = 1.2;
     sunLight.color.copy(lin('#fff2c7')); sunLight.intensity = 2.1;
@@ -4214,11 +4216,11 @@ function miniBake(){
     // suolo: un punto per casella dipinta, schiarito e scurito dalle colline
     const {LW, LH, ter, LEVEL} = map, small = document.createElement('canvas'); small.width = LW; small.height = LH;
     const sg = small.getContext('2d'), im = sg.createImageData(LW, LH), d = im.data;
-    const COL = {p:[112,168,66], f:[132,184,74], e:[82,138,58], s:[206,172,112], l:[170,164,154], b:[226,202,144], g:[116,88,60], r:[134,126,116], a:[62,140,176]};
+    const COL = {p:[112,168,66], f:[132,184,74], e:[82,138,58], s:[206,172,112], l:[170,164,154], b:[226,202,144], g:[116,88,60], r:[134,126,116], a:[62,140,176], o:[46,116,160]};
     const byCode = []; for (const k in COL) byCode[k.charCodeAt(0)] = COL[k];
     for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++){
       const x = map.X0 + (i + .5)/2, z = map.Z0 + (b + .5)/2, y = map.h(x, z), wet = y < LEVEL - .1;
-      const q = wet ? COL.a : byCode[ter[k]] || COL.p, l = wet || ter[k] === 97 ? 1 : clamp(1 + (map.h(x + .7, z + .7) - map.h(x - .7, z - .7))*.22, .55, 1.3);
+      const sea = ter[k] === 111, q = sea ? (y < LEVEL ? COL.o : COL.r) : wet ? COL.a : byCode[ter[k]] || COL.p, l = wet || ter[k] === 97 ? 1 : clamp(1 + (map.h(x + .7, z + .7) - map.h(x - .7, z - .7))*.22, .55, 1.3);
       d[k*4] = q[0]*l; d[k*4+1] = q[1]*l; d[k*4+2] = q[2]*l; d[k*4+3] = 255;
     }
     sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, map.W, map.H); g.fillStyle = '#cfa868'; for (let k = 0; k < ter.length; k++) if (ter[k] === 115) g.fillRect(x0 + (k % LW)/2 - .3, z0 + (k/LW|0)/2 - .3, 1.1, 1.1);   // sentieri un po' più larghi: da così piccoli non si vedrebbero
@@ -4254,7 +4256,7 @@ function miniMap(){
   const now = performance.now(); if (now - MINI.last < 33) return; MINI.last = now;
   const key = G.chapter + (woodGround ? 'm' : 'f'); if (key !== MINI.key){ MINI.key = key; miniBake(); }
   const g = MINI.g, D = g.canvas.width, k = D/(MINI.R*2), s = k/MINI.PX;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = G.chapter === 2 ? '#26482f' : '#1b1226'; g.fillRect(0, 0, D, D);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = G.chapter === 2 ? (woodGround ? '#2e74a0' : '#26482f') : '#1b1226'; g.fillRect(0, 0, D, D);
   g.drawImage(MINI.pic, D/2 - (B.x - MINI.x0)*k, D/2 - (B.z - MINI.z0)*k, MINI.pic.width*s, MINI.pic.height*s);
   const pin = (x, z, ico, size) => { const px = (x - B.x)*k, pz = (z - B.z)*k, h = D/2 + size/2; if (px*px + pz*pz < h*h) g.drawImage(miniIco(ico), D/2 + px - size/2, D/2 + pz - size/2, size, size); };
   for (const q of MINI.pins) pin(q[0], q[1], q[2], q[3]);
