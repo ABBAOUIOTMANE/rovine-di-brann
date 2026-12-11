@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Le Rovine di Brann</title>
+<meta name="claude:search" content="Le Rovine di Brann: a third-person 3D action game for phones held sideways, in Italian. The player guides a dwarf warrior or a mage through ruins and then a large forest, fighting goblins, opening chests and facing a knight boss. Low-poly fantasy adventure with touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Rubik:wght@500;700&family=Grenze+Gotisch:wght@800&family=Almendra:ital,wght@0,700;1,400&family=Almendra+SC&family=Noto+Sans+Runic&display=swap">
 <style>
@@ -60,8 +61,13 @@ body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-c
 .ehp{position:absolute;left:0;top:0;width:46px;height:6px;border-radius:3px;background:rgba(0,0,0,.65);box-shadow:0 0 0 1px rgba(0,0,0,.85);overflow:hidden;display:none}
 .ehp i{display:block;height:100%;width:100%;background:#d8434b}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 112px);width:min(420px,calc(100% - 32px));text-align:center;font-size:14px;line-height:1.4;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000;transition:opacity .3s;pointer-events:none}
-#cambtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);right:calc(env(safe-area-inset-right,0px) + 8px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:22px;cursor:pointer}
-#pausebtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+#cambtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);right:calc(env(safe-area-inset-right,0px) + 130px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:22px;cursor:pointer}
+#pausebtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 130px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+#mini{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:114px;height:114px;border-radius:50%;box-sizing:border-box;background:rgba(30,18,40,.92);border:2px solid #b5823c;box-shadow:0 3px 10px rgba(0,0,0,.45);pointer-events:none}
+#mini[hidden]{display:none}
+#mini canvas{position:absolute;left:13px;top:13px;width:84px;height:84px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(181,130,60,.75)}
+#mini b{position:absolute;width:13px;height:13px;font:700 11px/13px Rubik,sans-serif;text-align:center;color:var(--ink);text-shadow:0 1px 2px #000}
+#mini b:nth-of-type(1){left:48.5px;top:0;color:var(--gold)}#mini b:nth-of-type(2){right:0;top:48.5px}#mini b:nth-of-type(3){left:48.5px;bottom:0}#mini b:nth-of-type(4){left:0;top:48.5px}
 .tb{display:none!important}
 #stickHint{display:none!important}
 .tb-old{position:absolute;border:2px solid rgba(246,231,200,.4);background:rgba(24,14,32,.42);color:var(--ink);font-family:var(--title);font-weight:700;display:grid;place-items:center;touch-action:none;text-shadow:0 1px 0 #000;border-radius:50%;box-sizing:border-box}
@@ -306,6 +312,7 @@ h2{font-family:var(--title);font-weight:900;font-size:30px;margin:0;color:var(--
     </div>
   </aside>
   </div>
+  <div id="mini" aria-label="Mappa: nord in alto" hidden><canvas width="252" height="252"></canvas><b>N</b><b>E</b><b>S</b><b>O</b></div>
   <button id="pausebtn" aria-label="Pausa" hidden>II</button>
   <button id="cambtn" aria-label="Visuale alle spalle" hidden>&#x21BB;</button>
   <div id="pad" hidden>
@@ -1915,6 +1922,7 @@ function spawnMapFoes(){
     const e = ENT[ENT.length - 1]; e.face = face; e.mesh.rotation.y = face;
   }
   for (const o of WMAP.all('forziere')){
+    if (CHESTS.some(c => Math.hypot(c.x - o.x, c.z - o.z) < .7)) continue;   // due forzieri nello stesso punto: aprendone uno l'altro sembrerebbe chiuso
     const c = spawnChest(o.x, WMAP.h(o.x, o.z), o.z, null, {rot:(o.rot || 0)*Math.PI/180, scale:o.scala}); c.coins = 12;
   }
 }
@@ -2353,18 +2361,22 @@ const CHESTS = [];
 // forziere comune: modello 3D dal concept IA (Hunyuan), coperchio separato qui in codice con la cerniera dietro
 const CHEST_W = 1;   // larghezza in metri (come il forziere blu dell'anteprima)
 let CHEST_SRC = null, fallbackChest = null;
+const CHEST_IN = new THREE.MeshBasicMaterial({color:lin('#5c4a3c'), side:THREE.BackSide});   // interno buio: da aperto si vede subito che è vuoto
 function splitChest(mesh){
   const g = mesh.geometry, p = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index;
   g.computeBoundingBox(); const bb = g.boundingBox, cx = (bb.min.x + bb.max.x)/2, cz = (bb.min.z + bb.max.z)/2;
   const s = CHEST_W/(bb.max.x - bb.min.x), ys = bb.min.y + (bb.max.y - bb.min.y)*.5;
   const A = {p:[], n:[], u:[]}, Bq = {p:[], n:[], u:[]}, cnt = I ? I.count : p.count, ix = k => I ? I.getX(k) : k;
   for (let t = 0; t < cnt; t += 3){
-    const a = ix(t), b = ix(t+1), c = ix(t+2), D = (p.getY(a) + p.getY(b) + p.getY(c))/3 > ys ? Bq : A;
-    for (const i of [a, b, c]){ D.p.push((p.getX(i) - cx)*s, (p.getY(i) - bb.min.y)*s, (p.getZ(i) - cz)*s); D.n.push(N.getX(i), N.getY(i), N.getZ(i)); D.u.push(U.getX(i), U.getY(i)); }
+    const tri = [0, 1, 2].map(q => { const i = ix(t + q); return [p.getX(i), p.getY(i), p.getZ(i), N.getX(i), N.getY(i), N.getZ(i), U.getX(i), U.getY(i)]; });
+    for (const [D, sg] of [[Bq, 1], [A, -1]]){   // il triangolo si taglia lungo il piano del coperchio: bordo dritto
+      const poly = []; for (let q = 0; q < 3; q++){ const v = tri[q], w = tri[(q + 1)%3], dv = (v[1] - ys)*sg, dw = (w[1] - ys)*sg; if (dv >= 0) poly.push(v); if (dv*dw < 0){ const f = dv/(dv - dw); poly.push(v.map((e, k) => e + (w[k] - e)*f)); } }
+      for (let q = 2; q < poly.length; q++) for (const v of [poly[0], poly[q-1], poly[q]]){ D.p.push((v[0] - cx)*s, (v[1] - bb.min.y)*s, (v[2] - cz)*s); D.n.push(v[3], v[4], v[5]); D.u.push(v[6], v[7]); }
+    }
   }
   const geo = d => { const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
     G.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(d.u, 2)); return G; };
-  const mat = mesh.material; mat.metalness = 0; mat.roughness = .6;
+  const mat = mesh.material; mat.metalness = 0; mat.roughness = .6; mat.side = THREE.FrontSide; CHEST_IN.map = mat.map;   // dentro non si vede il legno di fuori: lo fodera CHEST_IN
   return {body:geo(A), lid:geo(Bq), mat, hy:(ys - bb.min.y)*s, hz:(bb.min.z - cz)*s, h:(bb.max.y - bb.min.y)*s};
 }
 loadGlb('forziereB.b64.txt', gl => { gl.scene.updateMatrixWorld(true); let m; gl.scene.traverse(o => { if (o.isMesh && !m) m = o; });
@@ -2398,7 +2410,7 @@ function spawnChest(x, y, z, item, fixed){   // fixed = {rot, scale}: forziere m
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:T_GLOW, color:lin('#ffcf70'), blending:THREE.AdditiveBlending, transparent:true, opacity:0, depthWrite:false}));
   halo.scale.setScalar(2.4); halo.position.y = .5; g.add(halo);
   g.position.set(x, y, z); g.rotation.y = fixed ? fixed.rot : Math.atan2(B.x - x, B.z - z); g.scale.setScalar(.01); scene.add(g);
-  const chest = {g, inner, lidP, halo, x, y, z, st:'appear', t:0, item, spr:null, size:fixed ? fixed.scale : 1};
+  const chest = {g, inner, lidP, body, lid, halo, x, y, z, st:'appear', t:0, item, spr:null, size:fixed ? fixed.scale : 1};
   CHESTS.push(chest);
   if (fixed) return chest;
   burst(x, y + .5, z, '#ffe6a0', 26, 3.5, true, .6); sfx('rune');
@@ -2446,7 +2458,7 @@ function updChests(dt){
     } else if (c.st === 'open'){
       const k = Math.min(1, c.t*2.6);
       c.lidP.rotation.x = -(1 - Math.pow(1 - k, 3))*1.9 + (k >= 1 ? Math.sin(c.t*14)*Math.max(0, .45 - (c.t - .4))*.15 : 0);
-      c.halo.material.opacity = Math.max(.15, .9 - c.t*.4);
+      c.halo.material.opacity = Math.max(c.spr ? .15 : 0, .9 - c.t*.4);
       if (c.spr){   // l'oggetto sale fuori dal forziere girando su se stesso
         const s = clamp((c.t - .12)/.78, 0, 1), up = 1 - Math.pow(1 - s, 3), sp = c.spr;
         sp.position.y = c.lidP.position.y*.5 + up*1.5 + (s === 1 ? Math.sin(c.t*2.5)*.05 : 0);
@@ -2463,6 +2475,7 @@ function updChests(dt){
 function openChest(c){
   sfx('clang'); sfx('rune'); G.shake = .15; PROG.chests++; saveProg();
   burst(c.x, c.y + .7, c.z, '#ffe6a0', 34, 4.5, true, .6);
+  for (const m of [c.body, c.lid]) m.add(new THREE.Mesh(m.geometry, CHEST_IN));
   if (c.coins) dropCoins(c.x, c.y + .6, c.z, c.coins);
   if (!c.item) return;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:itemTex(c.item), transparent:false, alphaTest:.45}));
@@ -4141,6 +4154,118 @@ bestiaryPanel.addEventListener('click', () => {
   for (const k in keys) keys[k] = false;
   resumeGame();
 });
+/* ---------- mappa rotonda ----------
+   Il disegno dall'alto del livello si fa una volta sola (MINI.pic); poi a ogni giro se ne copia il pezzo attorno a Brann.
+   Nord sempre in alto (-z), est a destra (+x). */
+const MINI = {R:28, pins:[], PX:4, key:null, pic:null, x0:0, z0:0, last:0, g:$('#mini canvas').getContext('2d')};
+// simboli: disegnati una volta in un quadratino di 24 unità, così si riconosce che cos'è
+const MINI_ICO = {};
+const MINI_DRAW = (() => {
+  const poly = (g, f, ...p) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i+1]); g.closePath(); g.fillStyle = f; g.stroke(); g.fill(); };
+  const box = (g, f, x, y, w, h) => poly(g, f, x, y, x + w, y, x + w, y + h, x, y + h), flat = (g, f, x, y, w, h) => { g.fillStyle = f; g.fillRect(x, y, w, h); };
+  const ball = (g, f, x, y, rx, ry) => { g.beginPath(); g.ellipse(x, y, rx, ry || rx, 0, 0, 7); g.fillStyle = f; g.stroke(); g.fill(); };
+  const line = (g, c, w, ...p) => { g.save(); g.strokeStyle = c; g.lineWidth = w; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i+1]); g.stroke(); g.restore(); };
+  return {
+    forziere:g => { poly(g, '#d08a3c', 2, 12, 2, 8, 4, 5, 7, 4, 17, 4, 20, 5, 22, 8, 22, 12); box(g, '#b06a2a', 2, 12, 20, 9); for (const x of [5, 16.4]) flat(g, '#ffd55e', x, 4.4, 2.6, 16.2); flat(g, '#5b2f10', 2, 11.2, 20, 1.6); box(g, '#ffe58a', 9.7, 10, 4.6, 5); flat(g, '#5b2f10', 11.3, 11.5, 1.4, 2.2); },
+    aperto:g => { poly(g, '#8d7255', 3, 11, 4.5, 1.5, 19.5, 1.5, 21, 11); poly(g, '#120a06', 5.4, 11, 6.4, 3.8, 17.6, 3.8, 18.6, 11); box(g, '#8d7255', 2, 13.5, 20, 8); flat(g, '#120a06', 2, 10.8, 20, 3.4); for (const x of [5, 16.4]) flat(g, '#bda878', x, 14.2, 2.6, 7.3); },
+    germoglio:g => { poly(g, '#8f8a84', 3, 21.5, 5, 13.5, 19, 13.5, 21, 21.5); line(g, '#1d120a', 5, 12, 14, 12, 8); line(g, '#8df06a', 2.4, 12, 14, 12, 8); for (const d of [-1, 1]){ g.beginPath(); g.moveTo(12, 9.5); g.quadraticCurveTo(12 + d*2, 1, 12 + d*10, 2); g.quadraticCurveTo(12 + d*9, 10, 12, 9.5); g.fillStyle = '#8df06a'; g.stroke(); g.fill(); } },
+    capanna:g => { box(g, '#e2bf8b', 4.5, 11, 15, 10.5); poly(g, '#d2542f', .8, 12.5, 12, 1.5, 23.2, 12.5); flat(g, '#5a3218', 9.6, 14.5, 4.8, 7); },
+    salvataggio:g => { line(g, '#1d120a', 4.4, 6, 2.5, 6, 21.5); line(g, '#e8dcc0', 2, 6, 2.5, 6, 21.5); poly(g, '#58b4ff', 7, 3, 21.5, 7.6, 7, 12.5); },
+    masso:g => { poly(g, '#8d877f', 1.8, 20.5, 4, 10, 10.5, 4, 18, 7.5, 22.2, 20.5); g.fillStyle = '#c9c4bb'; g.beginPath(); g.moveTo(4.6, 10.6); g.lineTo(10.5, 4.6); g.lineTo(13, 11); g.lineTo(8, 15); g.fill(); },
+    tronco:g => { line(g, '#1d120a', 4.6, 9, 9, 6, 3.5); line(g, '#8a5530', 2.4, 9, 9, 6, 3.5); line(g, '#1d120a', 11.5, 6, 14.5, 18, 14.5); line(g, '#8a5530', 8.6, 6, 14.5, 18, 14.5); ball(g, '#eac58b', 18.5, 14.5, 3.2, 5); g.beginPath(); g.ellipse(18.5, 14.5, 1.2, 2.3, 0, 0, 7); g.lineWidth = 1; g.stroke(); },
+    runa:g => { poly(g, '#7a7284', 5.5, 22, 6.5, 8, 12, 2, 17.5, 8, 18.5, 22); line(g, '#d9d2e6', 1.8, 10, 18, 10, 9, 14.5, 13, 10, 14.5); },
+    runaAccesa:g => { poly(g, '#ffae3d', 5.5, 22, 6.5, 8, 12, 2, 17.5, 8, 18.5, 22); line(g, '#7a2c00', 1.8, 10, 18, 10, 9, 14.5, 13, 10, 14.5); },
+    porta:g => { g.beginPath(); g.moveTo(2.5, 22); g.lineTo(2.5, 11); g.arc(12, 11, 9.5, Math.PI, 0); g.lineTo(21.5, 22); g.closePath(); g.fillStyle = '#c9ad86'; g.stroke(); g.fill(); g.beginPath(); g.moveTo(7, 22); g.lineTo(7, 12); g.arc(12, 12, 5, Math.PI, 0); g.lineTo(17, 22); g.closePath(); g.fillStyle = '#8fdcff'; g.fill(); },
+    statua:g => { box(g, '#a9a197', 5, 17, 14, 5); poly(g, '#cfc8bd', 1.5, 6, 8, 8, 8, 12); poly(g, '#cfc8bd', 22.5, 6, 16, 8, 16, 12); ball(g, '#cfc8bd', 12, 10.5, 5.2, 6); flat(g, '#3b332c', 9.2, 9, 2, 2); flat(g, '#3b332c', 12.9, 9, 2, 2); },
+    manichino:g => { line(g, '#1d120a', 5.5, 3.5, 12, 20.5, 12); line(g, '#1d120a', 4.6, 12, 12, 12, 22); line(g, '#8a5a2c', 2.4, 12, 12, 12, 22); line(g, '#e6bf62', 3.2, 3.5, 12, 20.5, 12); ball(g, '#e6bf62', 12, 14, 4, 4.5); ball(g, '#f0d080', 12, 5.5, 3.8); },
+    fuoco:g => { g.beginPath(); g.moveTo(12, 1.5); g.bezierCurveTo(13, 7, 20, 9, 19, 16); g.bezierCurveTo(18, 23, 6, 23, 5, 16); g.bezierCurveTo(4.5, 12, 8, 11, 8.5, 7); g.bezierCurveTo(10, 8, 11, 5, 12, 1.5); g.fillStyle = '#ff7a24'; g.stroke(); g.fill(); g.beginPath(); g.ellipse(12, 17, 3.4, 4.6, 0, 0, 7); g.fillStyle = '#ffe27a'; g.fill(); },
+    colonna:g => { box(g, '#cfc8bb', 7.5, 6, 9, 13); box(g, '#e4ded2', 5, 3, 14, 4); box(g, '#e4ded2', 5, 18, 14, 4); for (const x of [10, 13.2]) flat(g, '#9b9488', x, 8, 1.2, 9); }
+  };
+})();
+function miniIco(k){
+  if (MINI_ICO[k]) return MINI_ICO[k];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.scale(64/26, 64/26); g.translate(1, 1); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#1d120a';
+  if (MINI_DRAW[k]) MINI_DRAW[k](g);
+  else { g.beginPath(); g.rect(3, 3, 18, 18); g.fillStyle = '#f0dfb4'; g.stroke(); g.fill(); g.fillStyle = '#4a2a12'; g.font = '700 15px Rubik,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((((WCAT[k] || {}).nome || k)[0] || '?').toUpperCase(), 12, 13); }   // oggetto nuovo del catalogo: la sua iniziale
+  return MINI_ICO[k] = c;
+}
+function miniPins(){   // [x, z, simbolo, grandezza]; quelli che contano di più stanno in fondo, sopra gli altri
+  const P = [], add = (k, size, l) => { for (const o of l) P.push([o.x, o.z, k, size]); };
+  if (G.chapter === 2 && woodGround){
+    add('masso', 28, woodGround.all('masso')); add('tronco', 34, woodGround.all('tronco'));
+    for (const id in WCAT) add(id, 34, woodGround.all(id));
+    add('salvataggio', 40, woodGround.all('salvataggio')); add('germoglio', 40, woodGround.all('germoglio')); add('capanna', 50, woodGround.all('capanna'));
+  } else if (G.chapter === 1){
+    add('colonna', 26, SURF.filter(s => s.c && !s.rail && s.r === .55)); add('fuoco', 26, braziers.filter(b => b.z < 150));
+    add('manichino', 38, [DUMMY]); add('statua', 38, STATUES.map(s => s.g.position)); add('porta', 50, [GATE]);
+  }
+  return P;
+}
+function miniBake(){
+  const PX = MINI.PX, map = G.chapter === 2 ? woodGround : null;
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  const floors = map ? [] : SURF.filter(s => s.on !== false && (s.c ? s.z : s.z0) < 150);
+  if (map){ x0 = map.X0; z0 = map.Z0; x1 = x0 + map.W; z1 = z0 + map.H; }
+  else { for (const s of floors){ x0 = Math.min(x0, s.c ? s.x - s.r : s.x0); x1 = Math.max(x1, s.c ? s.x + s.r : s.x1); z0 = Math.min(z0, s.c ? s.z - s.r : s.z0); z1 = Math.max(z1, s.c ? s.z + s.r : s.z1); } x0 = Math.floor(x0) - 2; z0 = Math.floor(z0) - 2; x1 += 2; z1 += 2; }
+  const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0)*PX); c.height = Math.ceil((z1 - z0)*PX);
+  const g = c.getContext('2d'); g.scale(PX, PX); g.translate(-x0, -z0);
+  const dot = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); };
+  if (map){
+    // suolo: un punto per casella dipinta, schiarito e scurito dalle colline
+    const {LW, LH, ter, LEVEL} = map, small = document.createElement('canvas'); small.width = LW; small.height = LH;
+    const sg = small.getContext('2d'), im = sg.createImageData(LW, LH), d = im.data;
+    const COL = {p:[112,168,66], f:[132,184,74], e:[82,138,58], s:[206,172,112], l:[170,164,154], b:[226,202,144], g:[116,88,60], r:[134,126,116], a:[62,140,176]};
+    const byCode = []; for (const k in COL) byCode[k.charCodeAt(0)] = COL[k];
+    for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++){
+      const x = map.X0 + (i + .5)/2, z = map.Z0 + (b + .5)/2, y = map.h(x, z), wet = y < LEVEL - .1;
+      const q = wet ? COL.a : byCode[ter[k]] || COL.p, l = wet || ter[k] === 97 ? 1 : clamp(1 + (map.h(x + .7, z + .7) - map.h(x - .7, z - .7))*.22, .55, 1.3);
+      d[k*4] = q[0]*l; d[k*4+1] = q[1]*l; d[k*4+2] = q[2]*l; d[k*4+3] = 255;
+    }
+    sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, map.W, map.H); g.fillStyle = '#cfa868'; for (let k = 0; k < ter.length; k++) if (ter[k] === 115) g.fillRect(x0 + (k % LW)/2 - .3, z0 + (k/LW|0)/2 - .3, 1.1, 1.1);   // sentieri un po' più larghi: da così piccoli non si vedrebbero
+    const at = (o, fn) => { g.save(); g.translate(o.x, o.z); g.rotate(-(o.rot || 0)*Math.PI/180); g.scale(o.scala, o.scala); fn(); g.restore(); };
+    const rect = (x, z, w, h, col) => { g.fillStyle = col; g.fillRect(x, z, w, h); };
+    for (const o of map.all('cespuglio')){ const r = .48*o.scala; for (const [w, col] of [[.35, '#2c5524'], [0, '#69a838']]) for (const [dx, dz] of [[-.75, .3], [.75, .3], [0, -.5]]) dot(o.x + dx*r, o.z + dz*r, r + w, col); dot(o.x - r*.2, o.z - r*.6, r*.45, '#93cc55'); }
+    for (const o of map.all('sasso')){ const r = .75*o.scala; dot(o.x + .2, o.z + .25, r, 'rgba(20,30,20,.45)'); dot(o.x, o.z, r, '#8f8a84'); dot(o.x - r*.25, o.z - r*.25, r*.5, '#b9b4ac'); }
+    for (const o of map.all('ponte')) at(o, () => { rect(-2.1, -7.9, 4.9, 15.8, '#4a2f1a'); for (let k = 0; k < 10; k++) rect(-1.75, -7.5 + k*1.5, 4.2, 1.25, '#b98a52'); });
+    for (const t of ['sequoia', 'acero']) for (const o of map.all(t)){ const r = (t === 'acero' ? 2 : 2.3)*Math.sqrt(o.scala), m = t === 'acero';
+      dot(o.x + .5, o.z + .6, r, 'rgba(12,30,14,.4)'); dot(o.x, o.z, r, m ? '#3f7a2c' : '#245a34'); dot(o.x - r*.22, o.z - r*.22, r*.62, m ? '#62a13e' : '#3a7a44'); }
+  } else {
+    // livelli costruiti a pezzi: piani chiari, muri e rocce scuri
+    const mid = s => s.c ? [s.x, s.z] : [(s.x0 + s.x1)/2, (s.z0 + s.z1)/2], size = s => s.c ? s.r*2 : Math.min(s.x1 - s.x0, s.z1 - s.z0);
+    const shape = s => { g.beginPath(); if (s.ramp){ const r = s.ramp, px = r.uz*r.width, pz = -r.ux*r.width, ex = r.x + r.ux*r.length, ez = r.z + r.uz*r.length; g.moveTo(r.x + px, r.z + pz); g.lineTo(ex + px, ez + pz); g.lineTo(ex - px, ez - pz); g.lineTo(r.x - px, r.z - pz); g.closePath(); } else if (s.c) g.arc(s.x, s.z, s.r, 0, 7); else g.rect(s.x0, s.z0, s.x1 - s.x0, s.z1 - s.z0); };
+    const wall = s => { if (s.rail) return true; if (s.ramp) return false; const [x, z] = mid(s); return floors.some(o => o !== s && !o.rail && !o.ramp && size(o) > size(s)*1.2 && inside(o, x, z) && s.top - o.top > 1.1); };
+    const list = floors.map(s => ({s, w:wall(s)})).sort((a, b) => a.w - b.w || a.s.top - b.s.top);
+    // dove Brann può arrivare: i piani che si toccano a partire da quello dove sta; gli altri sono solo sfondo
+    const near = (a, b) => { const px = s => s.c ? s.x : clamp(mid(a === s ? b : a)[0], s.x0, s.x1), pz = s => s.c ? s.z : clamp(mid(a === s ? b : a)[1], s.z0, s.z1);
+      if (a.c || b.c) return Math.hypot(px(a) - px(b), pz(a) - pz(b)) < (a.c ? a.r : 0) + (b.c ? b.r : 0) + .6;
+      return a.x0 < b.x1 + .6 && b.x0 < a.x1 + .6 && a.z0 < b.z1 + .6 && b.z0 < a.z1 + .6; };
+    const flat = list.filter(l => !l.w), todo = flat.filter(l => inside(l.s, B.x, B.z)); for (const l of todo) l.ok = true;
+    while (todo.length){ const l = todo.pop(); for (const o of flat) if (!o.ok && (l.s.ramp || o.s.ramp || Math.abs(l.s.top - o.s.top) < 1.3) && near(l.s, o.s)){ o.ok = true; todo.push(o); } }
+    g.lineJoin = 'round';
+    for (const {s, w, ok} of list.filter(l => l.w || l.ok || (l.s.c && l.s.r > 2))){ if (w && s.c && !s.rail && s.r < .45 && s.top > 4){ dot(s.x, s.z, 1, '#2f6238'); continue; }
+      if (w && s.c && !s.rail && s.r < 1) continue;   // colonne, bracieri, statue, runa: hanno il loro simbolo
+      shape(s); g.lineWidth = .5; g.strokeStyle = 'rgba(16,10,22,.55)'; if (!w) g.stroke();
+      const l = clamp(40 + s.top*1.6, 30, 56);
+      g.fillStyle = w ? '#6b6259' : !ok ? '#2c2436' : s.c && s.r > 4 ? 'hsl(96 32% ' + l + '%)' : 'hsl(32 20% ' + (l + 12) + '%)'; g.fill(); }
+  }
+  Object.assign(MINI, {pic:c, x0, z0, pins:miniPins()});
+}
+function miniMap(){
+  const now = performance.now(); if (now - MINI.last < 33) return; MINI.last = now;
+  const key = G.chapter + (woodGround ? 'm' : 'f'); if (key !== MINI.key){ MINI.key = key; miniBake(); }
+  const g = MINI.g, D = g.canvas.width, k = D/(MINI.R*2), s = k/MINI.PX;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = G.chapter === 2 ? '#26482f' : '#1b1226'; g.fillRect(0, 0, D, D);
+  g.drawImage(MINI.pic, D/2 - (B.x - MINI.x0)*k, D/2 - (B.z - MINI.z0)*k, MINI.pic.width*s, MINI.pic.height*s);
+  const pin = (x, z, ico, size) => { const px = (x - B.x)*k, pz = (z - B.z)*k, h = D/2 + size/2; if (px*px + pz*pz < h*h) g.drawImage(miniIco(ico), D/2 + px - size/2, D/2 + pz - size/2, size, size); };
+  for (const q of MINI.pins) pin(q[0], q[1], q[2], q[3]);
+  if (G.chapter === 1) for (const r of RUNES) pin(r.x, r.z, r.on ? 'runaAccesa' : 'runa', 42);
+  for (const c of CHESTS) pin(c.x, c.z, c.st === 'open' ? 'aperto' : 'forziere', c.st === 'open' ? 38 : 44);
+  g.translate(D/2, D/2);
+  g.rotate(-camYaw); g.fillStyle = 'rgba(255,246,214,.2)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, D*.46, -Math.PI/2 - .52, -Math.PI/2 + .52); g.fill();   // dove guarda la telecamera
+  g.setTransform(1, 0, 0, 1, D/2, D/2); g.rotate(Math.PI - pl.rotation.y);   // Brann: la punta indica dove è girato
+  g.beginPath(); g.moveTo(0, -21); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#2a1408'; g.stroke(); g.fillStyle = '#ffd36b'; g.fill();
+}
 function render(dt){
   if (mixer) mixer.update(dt);
   pl.position.set(B.x, B.y, B.z);
@@ -4211,6 +4336,7 @@ function render(dt){
     if (G.toast > 0){ G.toast -= dt; txt = G.toastTxt; }
     else txt = hintFor();
     const h = $('#hint'); if (h.textContent !== txt) h.textContent = txt; h.style.opacity = txt ? 1 : 0;
+    miniMap();
   }
 }
 function hintFor(){
@@ -4398,7 +4524,7 @@ function show(name){
   const playing = name === null;
   $('#runes').hidden = G.chapter === 2;
   $('#restart').textContent = G.chapter === 2 ? 'Ricomincia il livello' : 'Ricomincia da capo';
-  $('#pausebtn').hidden = !playing; $('#cambtn').hidden = !playing; $('#hud').hidden = !playing && name !== 'pause'; $('#hint').hidden = !playing;
+  $('#pausebtn').hidden = !playing; $('#cambtn').hidden = !playing; $('#mini').hidden = !playing; $('#hud').hidden = !playing && name !== 'pause'; $('#hint').hidden = !playing;
   $('#pad').hidden = !playing || !touchUI; if (!playing){ $('#openBtn').hidden = true; resetTouch(); } if (!playing) $('#bossbar').hidden = true;
 }
 // a schermo intero e bloccato in orizzontale dove il telefono lo permette (Android); su iPhone basta girarlo
