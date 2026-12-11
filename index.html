@@ -614,6 +614,7 @@ function setMuted(m){ muted = m; if (drone) drone.gain.value = m ? 0 : .02; $('#
 /* ---------- mondo: superfici calpestabili ---------- */
 // c = cerchio (x,z,r,top), b = rettangolo (x0,x1,z0,z1,top). Le pareti sono superfici alte.
 const SURF = [];
+let woodGround = null;   // livello 2 disegnato con l'editor: il suolo viene dalla mappa
 function inside(s, x, z, margin = 0){
   if (s.c) return Math.hypot(x - s.x, z - s.z) < s.r + margin;
   if (x <= s.x0 - margin || x >= s.x1 + margin || z <= s.z0 - margin || z >= s.z1 + margin) return false;
@@ -629,6 +630,7 @@ function surfaceTop(s, x, z){
 }
 function groundAt(x, z, y){
   let best = null;
+  if (woodGround && woodGround.inZone(x, z)){ const top = woodGround.ground(x, z); if (top !== null && top <= y + .55) best = top; }
   for (const s of SURF){
     if (s.on === false || !inside(s, x, z)) continue;
     const top = surfaceTop(s, x, z);
@@ -637,6 +639,7 @@ function groundAt(x, z, y){
   return best;
 }
 function blocked(x, z, y, rad){
+  if (woodGround){ const t = woodGround.trunk(x, z, rad); if (t && t.y + t.h > y) return true; }
   for (const s of SURF){
     if (s.on === false || s.ramp || s.top <= y + .55 || (s.bottom != null && s.bottom >= y + 1.3)) continue;
     if (inside(s, x, z, rad)) return true;
@@ -1561,6 +1564,368 @@ function buildBeyondGate(){
     }, undefined, error => console.warn('Aceri:', error));
   }
 }
+/* ---------- livello 2 dalla mappa dell'editor ----------
+   Se c'è mappa-livello-2.json (la scrive l'editor dei terreni a ogni salvataggio) il bosco si costruisce da lì;
+   se il file manca resta buildBeyondGate. Il formato è spiegato in game-progress.md della cartella principale. */
+let WMAP = null, WCAT = {}, wmapPending = true;
+const WSTONES = [];   // pietre del Germoglio messe nella mappa
+const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', pigna:'P', rana:'R', boss:'Q'};
+const wmapReady = Promise.all([
+  /[?&]senzamappa\b/.test(location.search) ? null : fetch('mappa-livello-2.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null),
+  fetch('oggetti.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
+]).then(([j, cat]) => { WCAT = cat || {}; if (j && !woods) WMAP = readWoodMap(j); }).catch(e => console.warn('mappa del livello 2', e)).then(() => { wmapPending = false; });
+
+function readWoodMap(j){
+  const W = j.larghezza, H = j.profondita, X0 = j.origine.x, Z0 = j.origine.z, LW = W*2, LH = H*2, N = W + 1, LEVEL = j.livelloAcqua;
+  const ter = new Uint8Array(LW*LH), zone = new Uint8Array(LW*LH), alt = new Float32Array(N*(H + 1)), dist = new Float32Array(LW*LH).fill(999);
+  const A = 97, R = 114;   // codici delle lettere a (acqua) e r (roccia)
+  for (let k = 0, b = 0; b < LH; b++){ const t = j.terreno.righe[b], q = j.zona.righe[b]; for (let i = 0; i < LW; i++, k++){ ter[k] = t.charCodeAt(i); zone[k] = q[i] === '1' ? 1 : 0; } }
+  for (let k = 0, b = 0; b <= H; b++){ const r = j.altezze.righe[b]; for (let i = 0; i <= W; i++, k++) alt[k] = r[i]/100; }
+  const objs = j.oggetti, has = t => objs.some(o => o.tipo === t);
+  // sotto la capanna di partenza la zona ha un buco: i muri li fanno le collisioni della capanna, ovunque sia
+  for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++){ const x = X0 + (i + .5)/2, z = Z0 + (b + .5)/2; if (Math.hypot(x + 20.82, z + 17.22) < 3.5 && Math.hypot(x + 20.1, z + 17.3) < 5.3) zone[k] = 1; }
+  const map = {W, H, X0, Z0, LW, LH, N, ter, zone, alt, dist, objs, has, LEVEL, ponds:[], trunks:new Map(),
+    h(x, z){ const u = clamp(x - X0, 0, W - .001), v = clamp(z - Z0, 0, H - .001), i = u|0, b = v|0, p = u - i, q = v - b, k = b*N + i; return (alt[k]*(1-p) + alt[k+1]*p)*(1-q) + (alt[k+N]*(1-p) + alt[k+N+1]*p)*q; },
+    cell(x, z){ const i = Math.floor((x - X0)*2), b = Math.floor((z - Z0)*2); return i < 0 || b < 0 || i >= LW || b >= LH ? -1 : b*LW + i; },
+    inZone(x, z){ const k = map.cell(x, z); return k >= 0 && zone[k] === 1; },
+    far(x, z){ const k = map.cell(x, z); return k < 0 ? 999 : dist[k]; },   // metri dalla zona dove si cammina
+    ground(x, z){ const k = map.cell(x, z); if (k < 0) return null; const y = map.h(x, z); return y < LEVEL - .35 || (ter[k] === A && y < LEVEL - .1) ? null : y; },
+    all:t => objs.filter(o => o.tipo === t), near:(t, x, z) => objs.reduce((d, o) => o.tipo === t ? Math.min(d, Math.hypot(o.x - x, o.z - z)) : d, 1e9), one:t => objs.find(o => o.tipo === t)};
+  for (const o of objs) if (o.tipo === 'partenza' || o.tipo === 'salvataggio') for (let dz = -1; dz <= 1; dz += .5) for (let dx = -1; dx <= 1; dx += .5){ const k = map.cell(o.x + dx, o.z + dz); if (k >= 0 && ter[k] !== A) zone[k] = 1; }
+  // stagni: l'acqua dipinta sopra la quota del fiume; si scava il fondo e si mette lo specchio
+  const seen = new Uint8Array(LW*LH), wet = k => ter[k] === A && map.h(X0 + (k % LW + .5)/2, Z0 + ((k/LW|0) + .5)/2) > LEVEL + .3;
+  for (let s = 0; s < ter.length; s++){
+    if (seen[s] || ter[s] !== A || !wet(s)) continue;
+    const cells = [], stack = [s]; seen[s] = 1; let low = 1e9;
+    while (stack.length){ const k = stack.pop(), i = k % LW; cells.push(k); low = Math.min(low, map.h(X0 + (i + .5)/2, Z0 + ((k/LW|0) + .5)/2));
+      for (const n of [i ? k-1 : -1, i < LW-1 ? k+1 : -1, k-LW, k+LW]) if (n >= 0 && n < ter.length && !seen[n] && ter[n] === A && wet(n)){ seen[n] = 1; stack.push(n); } }
+    map.ponds.push({y:low - .12, cells});
+  }
+  for (const p of map.ponds){
+    const set = new Set(p.cells);
+    for (const k of p.cells){ const i = k % LW, b = k/LW|0; if (i % 2 || b % 2) continue;   // nodo del terreno all'angolo della casella
+      if (set.has(k-1) && set.has(k-LW) && set.has(k-LW-1)) alt[(b/2)*N + i/2] = Math.min(alt[(b/2)*N + i/2], p.y - .75); }
+  }
+  for (let k = 0; k < zone.length; k++){ if (ter[k] === A) zone[k] = 0; if (zone[k]) dist[k] = 0; }
+  for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++){ let d = dist[k]; if (i) d = Math.min(d, dist[k-1] + .5); if (b){ d = Math.min(d, dist[k-LW] + .5); if (i) d = Math.min(d, dist[k-LW-1] + .707); if (i < LW-1) d = Math.min(d, dist[k-LW+1] + .707); } dist[k] = d; }
+  for (let b = LH - 1, k = LW*LH - 1; b >= 0; b--) for (let i = LW - 1; i >= 0; i--, k--){ let d = dist[k]; if (i < LW-1) d = Math.min(d, dist[k+1] + .5); if (b < LH-1){ d = Math.min(d, dist[k+LW] + .5); if (i < LW-1) d = Math.min(d, dist[k+LW+1] + .707); if (i) d = Math.min(d, dist[k+LW-1] + .707); } dist[k] = d; }
+  // si cammina su tutta la mappa: fermano solo acqua, pareti ripide, muri e il bordo (3 m)
+  for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++) zone[k] = ter[k] !== A && i > 5 && b > 5 && i < LW - 6 && b < LH - 6 ? 1 : 0;
+  // tronchi: caselle di 8 m, così si controllano solo quelli vicini
+  const TK = v => Math.floor(v/8);
+  map.addTrunk = t => { for (let b = TK(t.z - 3); b <= TK(t.z + 3); b++) for (let a = TK(t.x - 3); a <= TK(t.x + 3); a++){ const k = a*4096 + b; if (!map.trunks.has(k)) map.trunks.set(k, []); map.trunks.get(k).push(t); } };
+  map.trunk = (x, z, pad) => { const l = map.trunks.get(TK(x)*4096 + TK(z)); if (l) for (const t of l) if (Math.hypot(t.x - x, t.z - z) < t.r + pad) return t; return null; };
+  return map;
+}
+
+// terreno dipinto: il prato fiorito più sentiero, pietra, sabbia, fango, roccia, erba alta, fondo dell'acqua
+function woodGroundMat(map){
+  const {LW, LH, ter} = map, A = new Uint8Array(LW*LH*4), C = new Uint8Array(LW*LH*4);
+  const where = {s:[A,0], l:[A,1], b:[A,2], g:[A,3], r:[C,0], e:[C,1], a:[C,2]};
+  for (let k = 0; k < ter.length; k++){ const w = where[String.fromCharCode(ter[k])]; if (w) w[0][k*4 + w[1]] = 255; }
+  const data = d => { const t = new THREE.DataTexture(d, LW, LH, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  const photo = f => { const t = new THREE.TextureLoader().load('tex/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; return t; };
+  const uni = {splatA:{value:data(A)}, splatC:{value:data(C)}, dirtMap:{value:photo('dirt.jpg')}, stoneMap:{value:photo('cobble.jpg')}, splatBox:{value:new THREE.Vector4(map.X0, map.Z0, map.W, map.H)}};
+  const m = meadowMat(true), meadow = m.onBeforeCompile;
+  m.customProgramCacheKey = () => 'prato-mappa';
+  m.onBeforeCompile = sh => {
+    meadow(sh); Object.assign(sh.uniforms, uni);
+    sh.fragmentShader = 'uniform sampler2D splatA, splatC, dirtMap, stoneMap; uniform vec4 splatBox;\n' + sh.fragmentShader.replace('diffuseColor.rgb *= gr;', `
+      vec2 wob = vec2(sin(vWXZ.y*2.3 + vWXZ.x*.9) + sin(vWXZ.y*5.1), sin(vWXZ.x*2.1 - vWXZ.y*1.1) + sin(vWXZ.x*4.7))*.11;
+      vec2 suv = (vWXZ + wob - splatBox.xy)/splatBox.zw;
+      vec4 sa = smoothstep(.12, .92, texture2D(splatA, suv) + (g1.g - .3)*.5*step(.01, texture2D(splatA, suv)));
+      vec4 sc = smoothstep(.2, .8, texture2D(splatC, suv) + (g1.g - .3)*.5*step(.01, texture2D(splatC, suv)));
+      vec3 dirt = sRGBToLinear(texture2D(dirtMap, vWXZ/2.6)).rgb;
+      float dl = dot(dirt, vec3(.33));
+      gr *= mix(vec3(1.), vec3(.62,.78,.6), sc.g);
+      gr = mix(gr, dirt*vec3(1.0,.95,.78) + vec3(.12,.105,.075), sa.r);
+      gr = mix(gr, vec3(.46,.35,.19)*(.6 + dl*1.3), sa.b);
+      gr = mix(gr, dirt*vec3(.36,.24,.15) + vec3(.012,.008,.004), sa.a);
+      gr = mix(gr, sRGBToLinear(texture2D(stoneMap, vWXZ/2.4)).rgb*vec3(.85,.82,.76), sa.g);
+      gr = mix(gr, sRGBToLinear(texture2D(rockMap, vWXZ*.22)).rgb*vec3(.72,.69,.63), sc.r);
+      gr = mix(gr, vec3(.07,.085,.05)*(.7 + dl), sc.b);
+      diffuseColor.rgb *= gr;`);
+  };
+  return m;
+}
+
+function buildMapWoods(){
+  const map = woodGround = WMAP, first = scene.children.length, {W, H, X0, Z0, N, LW, LH, ter} = map;
+  const V3 = THREE.Vector3, M4 = new THREE.Matrix4(), P = new V3(), Q = new THREE.Quaternion(), S = new V3(), UP = new V3(0, 1, 0);
+  const put = (mesh, i, x, y, z, a, sx, sy, sz) => mesh.setMatrixAt(i, M4.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, a), S.set(sx, sy, sz)));
+  const rad = o => (o.rot || 0)*Math.PI/180;
+  const grp = new THREE.Group(); grp.name = 'Bosco oltre la Porta';
+  const tag = String.fromCharCode;
+
+  // ---- alberi: altezza vera = scala dell'editor × 22 m (sequoia) o 16 m (acero) ----
+  const trees = map.objs.filter(o => o.tipo === 'sequoia' || o.tipo === 'acero').map(o => ({x:o.x, z:o.z, acero:o.tipo === 'acero', h:(o.tipo === 'acero' ? 16 : 22)*o.scala, a:rad(o), d:map.far(o.x, o.z)}));
+  { const rand = mulberry32(4242), round = Math.round((W + H)*.5);   // fuori dalla mappa il bosco continua, così il bordo non si vede
+    for (let i = 0; i < round; i++){
+      const side = rand()*(2*W + 2*H), out = 4 + rand()*38; let x, z;
+      if (side < 2*W){ x = X0 + side % W; z = side < W ? Z0 - out : Z0 + H + out; } else { z = Z0 + (side - 2*W) % H; x = side - 2*W < H ? X0 - out : X0 + W + out; }
+      if (map.h(x, z) < -1) continue; const acero = rand() < .3; trees.push({x, z, acero, h:(acero ? 16 : 22)*(.8 + rand()*.5), a:rand()*6.28, d:999});
+    } }
+  // gobba del suolo sotto le radici (mai dove si cammina) e ombra ai piedi
+  const mound = new Float32Array(N*(H + 1)), dark = new Float32Array(N*(H + 1));
+  for (const t of trees){
+    const r = t.acero ? t.h*.2 : t.h*.3, hh = Math.min(1.4, t.h*.045);
+    for (let b = Math.max(0, Math.ceil(t.z - Z0 - r)); b <= Math.min(H, t.z - Z0 + r); b++) for (let i = Math.max(0, Math.ceil(t.x - X0 - r)); i <= Math.min(W, t.x - X0 + r); i++){
+      const q = 1 - Math.hypot(X0 + i - t.x, Z0 + b - t.z)/r; if (q <= 0) continue;
+      const k = b*N + i, f = clamp((map.far(X0 + i - .01, Z0 + b - .01) - 1.5)/3, 0, 1);
+      mound[k] = Math.max(mound[k], q*q*(3 - 2*q)*hh*f); dark[k] = Math.max(dark[k], q*q);
+    }
+  }
+  for (let k = 0; k < mound.length; k++) map.alt[k] += mound[k];
+  const landY = map.h;
+  // sui pendii l'albero si abbassa finché le radici a valle toccano terra
+  for (const t of trees){ t.y = landY(t.x, t.z); if (!t.acero){ let low = t.y; for (let i = 0; i < 8; i++) low = Math.min(low, landY(t.x + Math.cos(i*.785)*t.h*.11, t.z + Math.sin(i*.785)*t.h*.11)); t.y = Math.max(low, t.y - 1.2); } t.r = t.acero ? t.h*.04 : t.h*.077; map.addTrunk(t); }
+  const pt = (o, to) => Object.assign(to, {x:o.x, y:map.h(o.x, o.z), z:o.z});
+  if (map.has('partenza')) pt(map.one('partenza'), WOOD_START);
+  if (map.has('salvataggio')) pt(map.one('salvataggio'), WOOD_CLEARING);
+  if (map.has('boss')){ pt(map.one('boss'), WOOD_BOSS); WOOD_BOSS.face = rad(map.one('boss')); }
+
+  // ---- testate dei ponti: il suolo arriva al piano, così si sale e si scende senza gradini ----
+  for (const o of map.all('ponte')){
+    const a = rad(o), s = o.scala, cs = Math.cos(a), sn = Math.sin(a), y0 = map.h(o.x + sn*7.95*s, o.z + cs*7.95*s);
+    for (let b = Math.max(0, Math.floor(o.z - Z0 - 14*s)); b <= Math.min(H, o.z - Z0 + 14*s); b++) for (let i = Math.max(0, Math.floor(o.x - X0 - 14*s)); i <= Math.min(W, o.x - X0 + 14*s); i++){
+      const dx = X0 + i - o.x, dz = Z0 + b - o.z, side = Math.abs(dx*cs - dz*sn - .348*s), along = dx*sn + dz*cs;
+      for (const [end, out, deck] of [[7.947*s, 1, y0 + .04], [-7.173*s, -1, y0 + 1.85*s]]){
+        const d = (along - end)*out, f = clamp(1 - (side - 2.6*s)/1.2, 0, 1)*clamp(1 - (d - 1.6)/1.5, 0, 1), k = b*N + i;
+        if (d > -1 && f > 0 && Math.abs(map.alt[k] - deck) < 4) map.alt[k] += (deck - .04 - map.alt[k])*f;
+      }
+    }
+  }
+
+  // ---- terreno: una maglia di 1 m, a pezzi di 40 m (si disegnano solo quelli vicini e inquadrati) ----
+  const pos = new Float32Array(N*(H + 1)*3), uv = new Float32Array(N*(H + 1)*2), col = new Float32Array(N*(H + 1)*3), rock = new Float32Array(N*(H + 1)), idx = new Uint32Array(W*H*6), PIECE = 40, SKIRT = 110;
+  for (let b = 0, k = 0; b <= H; b++) for (let i = 0; i <= W; i++, k++){ pos[k*3] = X0 + i; pos[k*3+1] = map.alt[k]; pos[k*3+2] = Z0 + b; uv[k*2] = (X0 + i)/2.2; uv[k*2+1] = (Z0 + b)/2.2; }
+  const quads = (i0, b0, i1, b1, out) => { let q = 0; for (let b = b0; b < b1; b++) for (let i = i0; i < i1; i++){ const a = b*N + i, d = a + N; out[q++] = a; out[q++] = d; out[q++] = a + 1; out[q++] = a + 1; out[q++] = d; out[q++] = d + 1; } return out; };
+  const land = new THREE.BufferGeometry();
+  land.setAttribute('position', new THREE.BufferAttribute(pos, 3)); land.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); land.setIndex(new THREE.BufferAttribute(quads(0, 0, W, H, idx), 1)); land.computeVertexNormals();
+  const nor = land.attributes.normal;
+  for (let k = 0; k < rock.length; k++){
+    const ny = nor.getY(k), y = pos[k*3+1], c = mix3(mix3([1,1,1], [.8,.72,.6], sstep(.9, .55, ny)), [.6,.66,.6], sstep(-2, -7, y)), ao = 1 - .5*dark[k];
+    col[k*3] = c[0]*ao; col[k*3+1] = c[1]*ao; col[k*3+2] = c[2]*ao;
+    rock[k] = Math.max(sstep(.82, .58, ny), sstep(-5.6, -7, y)*.7);
+  }
+  land.setAttribute('color', new THREE.BufferAttribute(col, 3)); land.setAttribute('aRock', new THREE.BufferAttribute(rock, 1));
+  const landMat = woodGroundMat(map), pieces = [];
+  for (let b0 = 0; b0 < H; b0 += PIECE) for (let i0 = 0; i0 < W; i0 += PIECE){
+    const i1 = Math.min(W, i0 + PIECE), b1 = Math.min(H, b0 + PIECE), g = new THREE.BufferGeometry(); let lo = 1e9, hi = -1e9;
+    for (let b = b0; b <= b1; b++) for (let i = i0; i <= i1; i++){ const y = map.alt[b*N + i]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    for (const a in land.attributes) g.setAttribute(a, land.attributes[a]);
+    g.setIndex(new THREE.BufferAttribute(quads(i0, b0, i1, b1, new Uint32Array((i1 - i0)*(b1 - b0)*6)), 1));
+    const c = new V3(X0 + (i0 + i1)/2, (lo + hi)/2, Z0 + (b0 + b1)/2); g.boundingSphere = new THREE.Sphere(c, Math.hypot(i1 - i0, b1 - b0, hi - lo)/2);
+    const m = new THREE.Mesh(g, landMat); m.name = 'Terreno del bosco'; m.receiveShadow = true; scene.add(m); pieces.push(m);
+  }
+  // oltre il bordo il terreno prosegue uguale fin dentro la nebbia
+  { const sp = [], su = [], sc = [], sr_ = [], si = [], at = (k, dx, dz) => { sp.push(pos[k*3] + dx, pos[k*3+1], pos[k*3+2] + dz); su.push((pos[k*3] + dx)/2.2, (pos[k*3+2] + dz)/2.2); sc.push(col[k*3], col[k*3+1], col[k*3+2]); sr_.push(rock[k]); return sp.length/3 - 1; };
+    const strip = (ks, dx, dz, flip) => { let p = null; for (const k of ks){ const a = at(k, 0, 0), b = at(k, dx, dz); if (p) flip ? si.push(p[0], a, p[1], p[1], a, b) : si.push(p[0], p[1], a, a, p[1], b); p = [a, b]; } };
+    const row = b => Array.from({length:N}, (_, i) => b*N + i), colm = i => Array.from({length:H + 1}, (_, b) => b*N + i);
+    strip(row(0), 0, -SKIRT, true); strip(row(H), 0, SKIRT, false); strip(colm(0), -SKIRT, 0, false); strip(colm(W), SKIRT, 0, true);
+    for (const [k, sx, sz] of [[0, -1, -1], [W, 1, -1], [H*N, -1, 1], [H*N + W, 1, 1]]){ const a = at(k, 0, 0), b = at(k, sx*SKIRT, 0), c = at(k, 0, sz*SKIRT), d = at(k, sx*SKIRT, sz*SKIRT); sx*sz > 0 ? si.push(a, c, b, b, c, d) : si.push(a, b, c, c, b, d); }
+    const g = new THREE.BufferGeometry(); for (const [n, l, z] of [['position', sp, 3], ['uv', su, 2], ['color', sc, 3], ['aRock', sr_, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, z)); g.setIndex(si); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, landMat); m.name = 'Terreno oltre il bordo'; m.frustumCulled = false; scene.add(m); }
+
+  // ---- acqua: il fiume (ovunque il suolo scende sotto la sua quota) e gli stagni dipinti ----
+  const rc = cv(128), rg = rc.getContext('2d'); rg.fillStyle = '#527b78'; rg.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 64; i++){ const x = (i*37.31)%128, y = (i*21.73)%128; rg.fillStyle = i%4 ? 'rgba(170,207,193,.12)' : 'rgba(26,53,60,.23)'; rg.fillRect(x, y, 10 + i%21, 1 + i%2); if (x + 30 >= 128) rg.fillRect(x - 128, y, 10 + i%21, 1 + i%2); }
+  const rt = tex(rc, true), waterMat = std('#4c7775', {map:rt, emissive:lin('#214044'), emissiveIntensity:.27, roughness:.44}), wpos = [], wuv = [];
+  const sheet = (x0, z0, x1, z1, y) => { for (const [x, z] of [[x0,z0],[x0,z1],[x1,z0],[x1,z0],[x0,z1],[x1,z1]]){ wpos.push(x, y, z); wuv.push(x/8.3, z/7); } };
+  sheet(X0 - SKIRT, Z0 - SKIRT, X0 + W + SKIRT, Z0 + H + SKIRT, map.LEVEL);
+  for (const p of map.ponds){
+    const wide = new Set(); for (const k of p.cells) for (const d of [0, 1, -1, LW, -LW]) wide.add(k + d);
+    const ks = [...wide].sort((a, b) => a - b); let s = ks[0], e = s;
+    const flush = () => { const i = s % LW, b = s/LW|0; sheet(X0 + i/2, Z0 + b/2, X0 + (i + e - s + 1)/2, Z0 + (b + 1)/2, p.y); };
+    for (let q = 1; q <= ks.length; q++){ if (ks[q] === e + 1 && (ks[q] % LW)) e = ks[q]; else { flush(); s = e = ks[q]; } }
+  }
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3)); wg.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2)); wg.computeVertexNormals();
+  const water = new THREE.Mesh(wg, waterMat); water.name = 'Acqua del bosco'; water.frustumCulled = false; scene.add(water);
+  const mist = new THREE.Mesh(new THREE.PlaneGeometry(W + 10, H*.7), new THREE.MeshBasicMaterial({color:lin('#85b7b0'), map:T_MIST, transparent:true, opacity:.35, depthWrite:false}));
+  mist.rotation.x = -Math.PI/2; mist.position.set(X0 + W/2, map.LEVEL - .4, Z0 + H/2); scene.add(mist);
+
+  // ---- prato: ciuffi e fiori dove è dipinto, mai su sentieri, pietra, acqua, pendii ripidi ----
+  const meadowTuft = new THREE.MeshLambertMaterial({vertexColors:true, alphaTest:.45, color:new THREE.Color('#86cf4c'), map:grassMat.map});
+  const fcv = cv(128), fg = fcv.getContext('2d');
+  const bloom = (x, y, R) => { fg.fillStyle = '#fbfff4'; for (let i = 0; i < 5; i++){ const a = i*Math.PI*2/5; fg.beginPath(); fg.ellipse(x + Math.cos(a)*R*.55, y + Math.sin(a)*R*.55, R*.5, R*.32, a, 0, Math.PI*2); fg.fill(); } fg.fillStyle = '#ffd84a'; fg.beginPath(); fg.arc(x, y, R*.22, 0, Math.PI*2); fg.fill(); };
+  fg.strokeStyle = '#4f9a2e'; fg.lineWidth = 3; for (const [x, y] of [[40,60],[88,44],[70,90]]){ fg.beginPath(); fg.moveTo(x, y); fg.lineTo(x + 2, 128); fg.stroke(); }
+  bloom(40, 60, 22); bloom(88, 44, 18); bloom(70, 90, 16);
+  const meadowFlower = new THREE.MeshLambertMaterial({map:tex(fcv, true), alphaTest:.5});
+  meadowTuft.onBeforeCompile = meadowFlower.onBeforeCompile = grassMat.onBeforeCompile;
+  meadowTuft.customProgramCacheKey = () => 'ciuffi-prato'; meadowFlower.customProgramCacheKey = () => 'fiori-prato';
+  if (!meadowTuft.map){ const wait = setInterval(() => { if (!grassMat.map) return; meadowTuft.map = grassMat.map; meadowTuft.needsUpdate = true; clearInterval(wait); }, 300); }
+  const flowerGeo = grassTuft([[0,1,0,1,.34,.34,0,0,0],[0,1,0,1,.34,.34,Math.PI/2,0,0]]);
+  const steep = (x, z) => Math.max(Math.abs(map.h(x + .6, z) - map.h(x - .6, z)), Math.abs(map.h(x, z + .6) - map.h(x, z - .6))) > .95;
+  const bridges = map.all('ponte'), onDeck = (x, z) => bridges.some(o => { const a = rad(o), dx = x - o.x, dz = z - o.z, lx = (dx*Math.cos(a) - dz*Math.sin(a))/o.scala, lz = (dx*Math.sin(a) + dz*Math.cos(a))/o.scala; return Math.abs(lx - .35) < 3 && lz < 9 && lz > -9; });
+  const solid = map.objs.filter(o => o.tipo === 'masso' || o.tipo === 'sasso' || o.tipo === 'capanna' || o.tipo === 'germoglio');
+  const busy = (x, z) => onDeck(x, z) || map.trunk(x, z, .4) || steep(x, z) || solid.some(o => Math.hypot(o.x - x, o.z - z) < (o.tipo === 'capanna' ? 4.2 : .9*o.scala));
+  // il prato cresce solo attorno a Brann: piastrelle di 6 m calcolate una volta e poi ricopiate
+  const TILE = 6, REACH = 5, tiles = new Map(), bump = (x, z) => .5 + .5*Math.sin(x*.31 + z*.17)*Math.sin(z*.23 - x*.13);
+  const meadow = [[GRASS_GEOS[0], meadowTuft, 4800, 'Ciuffi del prato'], [GRASS_GEOS[0], meadowTuft, 2400, 'Erba alta'], [flowerGeo, meadowFlower, 3000, 'Fiori del prato']].map(([geo, m, max, name]) => {
+    const mesh = new THREE.InstancedMesh(geo, m, max); mesh.count = 0; mesh.name = name; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    if (m === meadowTuft){ mesh.visible = !!grassMat.map; GRASS_MESHES.push(mesh); } scene.add(mesh); return mesh; });
+  const tile = (a, b) => {
+    const key = a*4096 + b; let t = tiles.get(key); if (t) return t;
+    const rand = mulberry32((a*7919 + b*104729)|0), out = [[], [], []];
+    const add = (w, x, z, smin, smax) => { const s = smin + rand()*(smax - smin); M4.compose(P.set(x, landY(x, z) - .02, z), Q.setFromAxisAngle(UP, rand()*6.28), S.set(s, s*(.8 + rand()*.45), s)); out[w].push(...M4.elements); };
+    for (let i = 0; i < 120; i++){
+      const x = (a + rand())*TILE, z = (b + rand())*TILE, k = map.cell(x, z), q = rand(), w = rand(); if (k < 0) continue; const c = tag(ter[k]);
+      if ((c !== 'p' && c !== 'f' && c !== 'e') || map.h(x, z) < -1.2 || busy(x, z)) continue;
+      const t = map.trunk(x, z, 2.4), g = bump(x, z);   // ai piedi degli alberi il prato è più folto
+      if (c === 'e'){ add(1, x, z, .8, 1.5); if (q < .25) add(0, x, z, .6, 1); }
+      else { if (q < (t ? .75 : .12 + g*.42)) add(0, x, z, .45, t ? 1.15 : .95); if (w < (c === 'f' ? .55 : t ? .22 : .04 + (1 - g)*.12)) add(2, x + .3, z + .2, .7, 1.2); }
+    }
+    t = out.map(l => Float32Array.from(l)); tiles.set(key, t); if (tiles.size > 900) tiles.clear(); return t;
+  };
+  const grow = (x, z) => {
+    const ca = Math.floor(x/TILE), cb = Math.floor(z/TILE), used = [0, 0, 0]; let fresh = tiles.size ? 4 : 999, left = false;   // poche piastrelle nuove per fotogramma: niente scatti sul telefono
+    for (let b = -REACH; b <= REACH; b++) for (let a = -REACH; a <= REACH; a++){
+      if (a*a + b*b > REACH*REACH + 2) continue; if (!tiles.has((ca + a)*4096 + cb + b) && --fresh < 0){ left = true; continue; } const t = tile(ca + a, cb + b);
+      for (let w = 0; w < 3; w++){ const m = meadow[w], l = t[w], n = Math.min(l.length/16, m.instanceMatrix.count - used[w]); if (n > 0){ m.instanceMatrix.array.set(n*16 === l.length ? l : l.subarray(0, n*16), used[w]*16); used[w] += n; } }
+    }
+    meadow.forEach((m, w) => { m.count = used[w]; m.instanceMatrix.needsUpdate = true; });
+    return left;
+  };
+  const scatter = (geometry, material, n, get, smin, smax, name) => {
+    if (!n) return; const mesh = new THREE.InstancedMesh(geometry, material, n); let k = 0;
+    for (let t = 0; k < n && t < n*6; t++){ const p = get(t); if (!p || busy(p[0], p[1])) continue; const s = sr(smin, smax); put(mesh, k++, p[0], landY(p[0], p[1]) - .02, p[1], srnd()*6.28, s, s*sr(.8, 1.25), s); }
+    mesh.count = k; mesh.name = name; mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+  };
+  const beds = map.all('fiori');
+  scatter(flowerGeo, meadowFlower, Math.min(1500, beds.length*14), () => { const o = beds[Math.floor(srnd()*beds.length)], a = srnd()*6.28, d = Math.sqrt(srnd())*1.2*o.scala; return [o.x + Math.cos(a)*d, o.z + Math.sin(a)*d]; }, .75, 1.3, 'Fiori messi a mano');
+
+  // ---- massi, tronchi, cespugli e gli oggetti nuovi del catalogo ----
+  const wall = (o, dx, r, top) => { SURF.push({c:true, x:o.x + Math.cos(rad(o))*dx, z:o.z - Math.sin(rad(o))*dx, r, top:map.h(o.x, o.z) + top}); };
+  const props = (file, len, list, name, opt = {}) => list.length && loadGlb(file, ({scene:model}) => {
+    model.updateMatrixWorld(true); const parts = []; model.traverse(o => { if (o.isMesh) parts.push(o); }); if (!parts.length) return;
+    const box = new THREE.Box3().setFromObject(model), size = box.getSize(new V3()), k = len/(opt.tall ? size.y : Math.max(size.x, size.y, size.z));
+    for (const part of opt.whole ? parts : parts.slice(0, 1)){
+      const g = part.geometry.clone().applyMatrix4(part.matrixWorld); g.translate(-(box.min.x + box.max.x)/2, -box.min.y, -(box.min.z + box.max.z)/2); g.scale(k, k, k);
+      const m = part.material; if (opt.lod){ g.computeVertexNormals(); m.flatShading = false; m.vertexColors = true; m.color.setRGB(1.35, 1.5, 1.15); m.needsUpdate = true; }
+      const mesh = new THREE.InstancedMesh(g, m, list.length);
+      const place = l => { l.forEach((o, i) => put(mesh, i, o.x, landY(o.x, o.z) - (opt.sink ?? .12)*o.scala, o.z, rad(o), o.scala, o.scala, o.scala)); mesh.count = l.length; mesh.instanceMatrix.needsUpdate = true; };
+      if (opt.slot){ slots[opt.slot] = {place}; lastX = 1e9; } else place(list);
+      mesh.name = name; mesh.castShadow = !opt.lod; mesh.receiveShadow = true; mesh.frustumCulled = false; woods.add(mesh);
+    }
+  }, undefined, error => console.warn(name + ':', error));
+  const NEAR = 16, MID = 36, MAPLES = 6, BUSHES = 20, SIGHT = 120, slots = {}; let lastX = 1e9, lastZ = 0, growing = false;   // quanti alberi e cespugli per ogni livello di dettaglio
+  const bushes = map.all('cespuglio');
+  props('masso.b64.txt', 2.2, map.all('masso'), 'Massi del bosco');
+  props('tronco.b64.txt', 3.2, map.all('tronco'), 'Tronchi caduti');
+  props('cespuglio.b64.txt', 1.6, bushes.slice(0, BUSHES), 'Cespugli vicini', {lod:true, slot:'bushNear'});
+  props('cespuglio-lod.b64.txt', 1.6, bushes.slice(BUSHES), 'Cespugli di sfondo', {lod:true, slot:'bushFar'});
+  for (const o of map.all('masso')) wall(o, 0, .85*o.scala, o.scala);
+  for (const o of map.all('tronco')) for (const d of [-1.1, -.37, .37, 1.1]) wall(o, d*o.scala, .45*o.scala, 1.1*o.scala);
+  for (const id in WCAT){ const c = WCAT[id], list = map.all(id); props(c.file, c.h, list, c.nome, {whole:true, tall:true, sink:.02}); if (c.h > .4) for (const o of list) wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala); }
+  const stones = map.all('sasso');
+  if (stones.length){
+    const mesh = new THREE.InstancedMesh(rockGeo, mat(TX.cliff, 1, 1, '#62634b'), stones.length);
+    stones.forEach((o, i) => { put(mesh, i, o.x, landY(o.x, o.z) - .05, o.z, rad(o), o.scala, o.scala*.8, o.scala*.87); wall(o, 0, .85*o.scala, .55*o.scala); });
+    mesh.receiveShadow = mesh.castShadow = true; mesh.frustumCulled = false; mesh.name = 'Sassi'; scene.add(mesh);
+  }
+
+  woods = grp; for (const object of scene.children.slice(first)) woods.add(object); scene.add(woods);
+
+  // ---- ponti: stesso modello e stesso piano misurato, ovunque e comunque girati ----
+  const DECK = [-.22,-.06,.23,.39,.52,.68,.87,1.03,1.19,1.35,1.45,1.58,1.64,1.7,1.74,1.77,1.8,1.8,1.8,1.83,1.8,1.75].map(v => v + .1);
+  for (const o of bridges){
+    const a = rad(o), s = o.scala, y0 = map.h(o.x + Math.sin(a)*7.95*s, o.z + Math.cos(a)*7.95*s);
+    const at = (lx, i) => { const z = (7.947 - 15.12*i/21)*s, x = lx*s; return [o.x + x*Math.cos(a) + z*Math.sin(a), y0 + DECK[i]*s, o.z - x*Math.sin(a) + z*Math.cos(a)]; };
+    for (let i = 0; i < 21; i++){
+      const [px, py, pz] = at(.348, i), [qx, qy, qz] = at(.348, i + 1), length = Math.hypot(qx - px, qz - pz), width = 2.03*s, pad = width + .2;
+      SURF.push({x0:Math.min(px, qx) - pad, x1:Math.max(px, qx) + pad, z0:Math.min(pz, qz) - pad, z1:Math.max(pz, qz) + pad, top:py, ramp:{x:px, z:pz, ux:(qx - px)/length, uz:(qz - pz)/length, length, width, rise:qy - py}});
+      for (const side of [-1, 1]) for (const f of [0, .5]){ const [ax, ay, az] = at(.348 + side*2.1, i), [bx, , bz] = at(.348 + side*2.1, i + 1); SURF.push({c:true, x:ax + (bx - ax)*f, z:az + (bz - az)*f, r:.16, top:ay + 1.1, bottom:ay - .3, rail:true}); }
+    }
+    loadGlb('ponte-tripo.b64.txt', ({scene:model}) => {
+      model.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; for (const q of [].concat(m.material)){ q.color.multiplyScalar(.82); q.roughness = Math.max(.85, q.roughness); } });
+      const g = new THREE.Group(); g.name = 'Ponte di radici'; model.position.set(.098, 0, 10.347); g.add(model); g.position.set(o.x, y0, o.z); g.rotation.y = a; g.scale.setScalar(s); woods.add(g);
+    }, undefined, error => console.warn('Ponte di radici:', error));
+  }
+  // ---- capanne ----
+  for (const o of map.all('capanna')){
+    const a = rad(o), y = map.h(o.x, o.z);
+    for (const d of [-1.03, 1.03]) SURF.push({c:true, x:o.x + Math.cos(a)*d*o.scala, z:o.z - Math.sin(a)*d*o.scala, r:2.35*o.scala, top:y + 5.2*o.scala, bottom:y - 1});
+    loadGlb('capanna-della-riva-allargata.b64.txt', ({scene:model}) => {
+      model.traverse(m => { if (!m.isMesh) return; shade(m); for (const q of [].concat(m.material)){ q.color.multiplyScalar(.73); q.roughness = Math.max(.83, q.roughness);
+        // il pavimento attorno alla capanna prende il colore del prato
+        q.customProgramCacheKey = () => 'capanna-prato';
+        q.onBeforeCompile = sh => { sh.uniforms.meadowTex = {value:MEADOW_T}; sh.uniforms.cabinY = {value:y};
+          sh.vertexShader = 'varying vec3 cabW; varying vec3 cabL;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\ncabW = (modelMatrix*vec4(transformed,1.0)).xyz; cabL = transformed;');
+          sh.fragmentShader = 'uniform sampler2D meadowTex; uniform float cabinY; varying vec3 cabW; varying vec3 cabL;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+            float turf = (1.0 - smoothstep(.22, .68, cabW.y - cabinY));
+            diffuseColor.rgb = mix(diffuseColor.rgb, sRGBToLinear(texture2D(meadowTex, cabW.xz/3.2)).rgb*vec3(.67,.85,.48), turf*.9);`); };
+      } });
+      const g = new THREE.Group(); g.name = 'Capanna della riva'; g.add(model); g.position.set(o.x, y, o.z); g.rotation.y = a; g.scale.setScalar(o.scala); woods.add(g);
+    }, undefined, error => console.warn('Capanna della riva:', error));
+  }
+  // ---- pietre del Germoglio: curano come quella delle rovine ----
+  WSTONES.length = 0;
+  if (map.has('germoglio')) loadGlb('pietra-germoglio.b64.txt', ({scene:stone}) => {
+    const box = new THREE.Box3().setFromObject(stone), c = box.getCenter(new V3()), k = 2.15/(box.max.y - box.min.y);
+    stone.scale.setScalar(k); stone.position.set(-c.x*k, -box.min.y*k, -c.z*k);
+    for (const o of map.all('germoglio')){
+      const st = stone.clone(), mats = [], g = new THREE.Group(), y = map.h(o.x, o.z);
+      st.traverse(m => { if (!m.isMesh) return; m.material = m.material.clone(); shade(m); if (m.material.normalMap) m.material.normalScale.multiplyScalar(.45); if (m.material.emissiveMap){ m.material.emissive.copy(lin('#baff6b')); mats.push(m.material); } });
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.7), new THREE.MeshBasicMaterial({map:T_GLOW, color:lin('#93e938'), blending:THREE.AdditiveBlending, transparent:true, opacity:.44, depthWrite:false})); glow.rotation.x = -Math.PI/2; glow.position.set(0, .09, .7);
+      g.add(st, glow); g.position.set(o.x, y, o.z); g.rotation.y = rad(o); g.scale.setScalar(o.scala); woods.add(g);
+      const germoglio = {readyAt:0, ready:true, mats, glow}; setGermoglioReady(germoglio, true); WSTONES.push({x:o.x, y, z:o.z, germoglio});
+    }
+  }, undefined, error => console.warn('Pietra del Germoglio:', error));
+  for (const o of map.all('germoglio')) wall(o, 0, .5*o.scala, 2.1*o.scala);
+
+  // ---- alberi: modello ricco solo per i più vicini a dove si cammina ----
+  trees.forEach((t, i) => { t.w = (i*3 % 7)*.027; });
+  const plant = (slot, source, material, name, max, wide) => {
+    source.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(source), height = bounds.max.y - bounds.min.y, center = bounds.getCenter(new V3()); if (!(height > 0) || !max) return;
+    const geometry = source.geometry.clone().applyMatrix4(new THREE.Matrix4().makeTranslation(-center.x, -bounds.min.y, -center.z).multiply(source.matrixWorld).premultiply(new THREE.Matrix4().makeScale(1/height, 1/height, 1/height)));
+    const batch = new THREE.InstancedMesh(geometry, material, max); batch.name = name; batch.frustumCulled = false; batch.count = 0; batch.userData.wide = wide; slots[slot] = batch; woods.add(batch); lastX = 1e9;
+  };
+  const seq = trees.filter(t => !t.acero), maple = trees.filter(t => t.acero);
+  const show = (slot, list) => { const b = slots[slot]; if (!b) return; list.forEach((t, i) => { const w = b.userData.wide ? t.h*(b.userData.wide + t.w) : t.h; put(b, i, t.x, t.y - t.h*ROOT_SINK, t.z, t.a, w, t.h, w); }); b.count = list.length; b.instanceMatrix.needsUpdate = true; };
+  map.follow = (x, z) => {   // chiamata a ogni fotogramma: lavora solo quando Brann si è spostato di qualche metro
+    if (Math.abs(x - lastX) < 4 && Math.abs(z - lastZ) < 4){ if (growing) growing = grow(x, z); return; } lastX = x; lastZ = z;
+    for (const t of trees) t.d = Math.hypot(t.x - x, t.z - z);
+    const by = (p, q) => p.d - q.d; seq.sort(by); maple.sort(by);
+    show('seqNear', seq.slice(0, NEAR)); show('seqMid', seq.slice(NEAR, NEAR + MID)); show('seqFar', seq.slice(NEAR + MID).filter(t => t.d < SIGHT));
+    show('mapleNear', maple.slice(0, MAPLES)); show('mapleFar', maple.slice(MAPLES).filter(t => t.d < SIGHT));
+    bushes.sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z));
+    if (slots.bushNear) slots.bushNear.place(bushes.slice(0, BUSHES)); if (slots.bushFar) slots.bushFar.place(bushes.slice(BUSHES).filter(o => Math.hypot(o.x - x, o.z - z) < 90));
+    for (const m of pieces) m.visible = Math.hypot(m.geometry.boundingSphere.center.x - x, m.geometry.boundingSphere.center.z - z) < SIGHT + 30;
+    growing = grow(x, z);
+  };
+  const meshOf = model => { model.updateMatrixWorld(true); let s = null; model.traverse(o => { if (!s && o.isMesh) s = o; }); return s; };
+  loadGlb('alberi-del-bosco.b64.txt', ({scene:forest}) => {
+    forest.updateMatrixWorld(true); const near = forest.getObjectByName('Albero_vicino'), far = forest.getObjectByName('Albero_lontano'); if (!near || !far) return;
+    const m = rootify(near.material.clone(), false);
+    plant('seqNear', near, m, 'Alberi vicini', Math.min(NEAR, seq.length), .68); plant('seqMid', far, m, 'Alberi lontani', Math.max(0, Math.min(MID, seq.length - NEAR)), .55);
+  }, undefined, error => console.warn('Alberi del bosco:', error));
+  loadGlb('sequoia-lod.b64.txt', ({scene:model}) => { const s = meshOf(model); if (!s) return; s.geometry.computeVertexNormals(); s.material.flatShading = false; s.material.vertexColors = true; plant('seqFar', s, rootify(s.material, false), 'Sequoie in fondo', Math.max(0, seq.length - NEAR - MID), .55); }, undefined, error => console.warn('Sequoie in fondo:', error));
+  for (const [file, list, near] of [['acero.b64.txt', Math.min(MAPLES, maple.length), true], ['acero-lod.b64.txt', Math.max(0, maple.length - MAPLES), false]]) loadGlb(file, ({scene:model}) => {
+    const s = meshOf(model); if (!s) return; if (!near){ s.geometry.computeVertexNormals(); s.material.flatShading = false; s.material.vertexColors = true; }
+    plant(near ? 'mapleNear' : 'mapleFar', s, rootify(s.material, true), near ? 'Aceri vicini' : 'Aceri lontani', list, 0);
+  }, undefined, error => console.warn('Aceri:', error));
+}
+// nemici e forzieri messi nella mappa
+function spawnMapFoes(){
+  let boss = false;
+  for (const o of WMAP.objs){
+    const gk = WOOD_FOES[o.tipo]; if (!gk || (gk === 'Q' && boss)) continue; if (gk === 'Q') boss = true;
+    const face = (o.rot || 0)*Math.PI/180; spawnFoe({t:gk === 'C' ? 'golem' : 'shade', gk, x:o.x, z:o.z, y:WMAP.h(o.x, o.z), face});
+    const e = ENT[ENT.length - 1]; e.face = face; e.mesh.rotation.y = face;
+  }
+  for (const o of WMAP.all('forziere')){
+    const c = spawnChest(o.x, WMAP.h(o.x, o.z), o.z, null, {rot:(o.rot || 0)*Math.PI/180, scale:o.scala}); c.coins = 12;
+  }
+}
+// aperto dall'editor (localhost): parte subito dal livello 2 e, se la mappa cambia, si ricarica quando si torna su questa finestra
+let woodAuto = location.hostname === 'localhost' && /[?&]livello=2\b/.test(location.search);
+if (woodAuto){
+  let v0 = null; const ver = () => fetch('/versione', {cache:'no-store'}).then(r => r.ok ? r.text() : null).catch(() => null);
+  ver().then(v => { v0 = v; });
+  const check = () => { if (!document.hidden) ver().then(v => { if (v && v0 && v !== v0) location.reload(); }); };
+  addEventListener('focus', check); document.addEventListener('visibilitychange', check);
+}
 function buildForest(){
   const Y = FOREST_Y;
   const floor = new THREE.MeshStandardMaterial({color:lin('#8fae62'), roughness:1});
@@ -2015,7 +2380,8 @@ const ITEMS = {
 };
 const ITEM_TEX = {};
 const itemTex = id => ITEM_TEX[id] || (ITEM_TEX[id] = new THREE.TextureLoader().load(ITEMS[id].img, t => { t.encoding = THREE.sRGBEncoding; }));
-function spawnChest(x, y, z, item){
+function spawnChest(x, y, z, item, fixed){   // fixed = {rot, scale}: forziere messo con l'editor, resta dov'è
+ 
   if (item) itemTex(item);
   if (!CHEST_SRC && !fallbackChest){
     fallbackChest = {
@@ -2024,16 +2390,17 @@ function spawnChest(x, y, z, item){
       mat:MAT.wood, hy:.44, hz:-.35
     };
   }
-  const f = freeSpot(x, z, y, 1.25, 4) || freeSpot(x, z, y, .8, 4); if (f){ x = f.x; z = f.z; y = f.y; }
+  const f = fixed ? null : (freeSpot(x, z, y, 1.25, 4) || freeSpot(x, z, y, .8, 4)); if (f){ x = f.x; z = f.z; y = f.y; }
   const S = CHEST_SRC || fallbackChest, g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
   const body = new THREE.Mesh(S.body, S.mat); body.castShadow = body.receiveShadow = true; inner.add(body);
   const lidP = new THREE.Group(); lidP.position.set(0, S.hy, S.hz); inner.add(lidP);
   const lid = new THREE.Mesh(S.lid, S.mat); lid.position.set(0, -S.hy, -S.hz); lid.castShadow = true; lidP.add(lid);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({map:T_GLOW, color:lin('#ffcf70'), blending:THREE.AdditiveBlending, transparent:true, opacity:0, depthWrite:false}));
   halo.scale.setScalar(2.4); halo.position.y = .5; g.add(halo);
-  g.position.set(x, y, z); g.rotation.y = Math.atan2(B.x - x, B.z - z); g.scale.setScalar(.01); scene.add(g);
-  const chest = {g, inner, lidP, halo, x, y, z, st:'appear', t:0, item, spr:null};
+  g.position.set(x, y, z); g.rotation.y = fixed ? fixed.rot : Math.atan2(B.x - x, B.z - z); g.scale.setScalar(.01); scene.add(g);
+  const chest = {g, inner, lidP, halo, x, y, z, st:'appear', t:0, item, spr:null, size:fixed ? fixed.scale : 1};
   CHESTS.push(chest);
+  if (fixed) return chest;
   burst(x, y + .5, z, '#ffe6a0', 26, 3.5, true, .6); sfx('rune');
   return chest;
 }
@@ -2063,7 +2430,7 @@ function updChests(dt){
     c.t += dt;
     if (c.st === 'appear'){   // si materializza: cresce con un piccolo rimbalzo
       const k = Math.min(1, c.t/.55), e = k === 1 ? 1 : 1 - Math.pow(2, -10*k)*Math.cos(k*Math.PI*2.4);
-      c.g.scale.setScalar(Math.max(.01, e)); c.halo.material.opacity = .8*(1 - k) + .4*k;
+      c.g.scale.setScalar(Math.max(.01, e)*c.size); c.halo.material.opacity = .8*(1 - k) + .4*k;
       if (k === 1){ c.st = 'idle'; c.t = 0; }
     } else if (c.st === 'idle'){
       c.halo.material.opacity = .35 + Math.sin(c.t*3)*.12;
@@ -2096,6 +2463,7 @@ function updChests(dt){
 function openChest(c){
   sfx('clang'); sfx('rune'); G.shake = .15; PROG.chests++; saveProg();
   burst(c.x, c.y + .7, c.z, '#ffe6a0', 34, 4.5, true, .6);
+  if (c.coins) dropCoins(c.x, c.y + .6, c.z, c.coins);
   if (!c.item) return;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:itemTex(c.item), transparent:false, alphaTest:.45}));
   sp.position.y = c.lidP.position.y*.5; sp.scale.set(.2, .2, 1); c.g.add(sp); c.spr = sp;
@@ -2354,7 +2722,12 @@ function useHero(id){
   $('#heroName').textContent = H.name.toUpperCase();
   ['#bA','#bB','#bS'].forEach((q, i) => { $(q).textContent = H.btn[i]; $(q).setAttribute('aria-label', H.btn[i]); });
   document.querySelectorAll('.hero').forEach(b => b.classList.toggle('on', b.dataset.h === id));
+  if (wmapPending){ wmapReady.then(() => { if (HERO === id) playReady(); }); return; }
+  playReady();
+}
+function playReady(){
   ready = true; $('#play').disabled = false; $('#play').textContent = 'GIOCA';
+  if (woodAuto){ woodAuto = false; G.chapter = 2; newGame(true); }
 }
 function pickHero(id){ loadHero(id, () => useHero(id)); }
 document.querySelectorAll('.hero').forEach(b => b.addEventListener('click', () => { if (G.state === 'menu') pickHero(b.dataset.h); }));
@@ -2743,6 +3116,7 @@ function spawnAll(){
   for (const e of ENT){ if (e !== DUMMY) scene.remove(e.mesh); if (e.hpbar) e.hpbar.remove(); if (e.warn) scene.remove(e.warn); if (e.zzz) scene.remove(e.zzz); } ENT.length = 0;
   for (const c of CHESTS) scene.remove(c.g); CHESTS.length = 0;
   for (const c of CORPSES){ scene.remove(c.e.mesh); if (c.mats) for (const m of c.mats) m.dispose(); } CORPSES.length = 0; for (const k in DROPS) DROPS[k].list.length = 0;
+  if (G.chapter === 2 && woodGround){ spawnMapFoes(); return; }
   if (G.chapter === 2){ spawnFoe(WOOD_GUARDIAN); spawnFoe(WOOD_FROG); spawnFoe(WOOD_BOSS); return; }   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
   DUMMY.wobble = DUMMY.mesh.rotation.z = 0;
   ENT.push(DUMMY);
@@ -3240,7 +3614,12 @@ function unstick(dt, jm){
 function edgeStop(o, x, z){
   if (o !== B || G.chapter !== 2) return false;
   const g = groundAt(x, z, o.y + .5);
-  return g === null || g < o.y - .7;
+  if (g === null || g < o.y - .7) return true;
+  if (woodGround && o.onGround && Math.abs(g - o.y) > .02){   // pareti troppo ripide: non si salgono e non si scendono
+    const a = woodGround.ground(x, z), here = woodGround.ground(o.x, o.z), d = Math.hypot(x - o.x, z - o.z);
+    if (a !== null && here !== null && Math.abs(a - g) < .01 && Math.abs(here - o.y) < .05 && d > .001) return Math.abs(a - here)/d > 1.3;
+  }
+  return false;
 }
 function moveBody(o, dt, rad){
   const nx = o.x + o.vx*dt;
@@ -3324,7 +3703,7 @@ function update(dt){
     unstick(dt, jm);
     if (!wasGround && B.onGround) burst(B.x, B.y + .05, B.z, '#c9b0d6', 6, 2.5, false, .3);
     if (B.onGround && B.state !== 'hit' && !blocked(B.x, B.z, B.y, .35) && Math.abs(G.time - (B.safeT || 0)) > .3){ B.safe = {x:B.x, y:B.y, z:B.z}; B.safeT = G.time; }
-    if (G.chapter === 2 && !G.woodCheckpoint && B.onGround && Math.abs(B.y - WOOD_CLEARING.y) < .25 && B.z <= -34){
+    if (G.chapter === 2 && !G.woodCheckpoint && B.onGround && (woodGround ? woodGround.has('salvataggio') && Math.hypot(B.x - WOOD_CLEARING.x, B.z - WOOD_CLEARING.z) < 4.5 && Math.abs(B.y - WOOD_CLEARING.y) < 1.5 : Math.abs(B.y - WOOD_CLEARING.y) < .25 && B.z <= -34)){
       G.woodCheckpoint = true;
       PROG.woodClearing = true;
       const saved = saveProg();
@@ -3393,12 +3772,13 @@ function update(dt){
       if (chg){ const k = B.state === 'chop' ? 1 + B.stT*1.5 : Math.min(1, B.atkHeld/.32); CHG.scale.setScalar(.5 + k*.7); CHG.material.opacity = .55 + .35*Math.sin(G.time*28);
         if (Math.random() < .35) burst(B.x + rnd(-.3,.3), B.y + 2.2, B.z + rnd(-.3,.3), '#ffd27a', 1, .8, true, .2); } }
     // caduta nel burrone: perde vita e riparte dall'ultimo punto sicuro
-    if (B.y < -9){
+    if (B.y < (woodGround ? B.safe.y - 8 : -9)){
       B.hp -= 20; G.flash = .4; sfx('hurt');
       if (B.hp <= 0){ B.hp = 0; killBrann(); }
       else { Object.assign(B, {x:B.safe.x, y:B.safe.y + .1, z:B.safe.z, vx:0, vy:0, vz:0, inv:1.2, state:'move'}); toast('Attento al vuoto'); }
     }
     // rune
+    if (G.chapter === 2) for (const w of WSTONES) updateGermoglio(w, Math.hypot(B.x - w.x, B.z - w.z), Math.abs(B.y - w.y));
     if (G.chapter === 1) for (let i=0;i<RUNES.length;i++){
       const r = RUNES[i];
       const distance = Math.hypot(B.x - r.x, B.z - r.z), heightDelta = Math.abs(B.y - r.y);
@@ -3437,11 +3817,16 @@ function update(dt){
     if (p >= 1){ scene.remove(e.mesh); for (const m of c.mats) m.dispose(); CORPSES.splice(i, 1); e.deathFinished = true; }
   }
   updFlies(dt); updDrops(dt);
+  if (woodGround) woodGround.follow(B.x, B.z);
   // nemici
   for (const e of ENT){
     if (!e.alive || e === DUMMY) continue;
     e.t0 += dt; if (e.flash > 0) e.flash -= dt; if (e.stun > 0) e.stun -= dt; if (e.cd > 0) e.cd -= dt;
     const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
+    if (woodGround && (e.gk !== 'Q' || e.st === 'wait')){   // mappa grande: i nemici lontani non si disegnano e stanno fermi
+      if (d > 42){ if (e.mesh.parent) scene.remove(e.mesh); continue; }
+      if (!e.mesh.parent) scene.add(e.mesh);
+    }
     const sees = !B.dead && d < (e.t === 'golem' ? 13 : 11) && Math.abs(B.y - e.y) < 4;
     if (e.gk === 'Dp' && sees && showLesson('guard')) return;
     if (e.gk === 'Q'){
@@ -3598,7 +3983,8 @@ function startPortalJourney(){
 function enterWoods(fromStart = false){
   if (!woods){
     SURF.length = 0;
-    buildBeyondGate();
+    if (WMAP) try { buildMapWoods(); } catch(e){ console.error('mappa del livello 2: uso quella di sempre', e); woodGround = null; SURF.length = 0; }
+    if (!woodGround) buildBeyondGate();
     RUINS.visible = false;
     scene.background = lin('#accac3');
     scene.fog.color.copy(lin('#a2c2b9')); scene.fog.near = 26; scene.fog.far = 118;
@@ -3697,6 +4083,7 @@ function updateGateReveal(dt){
 }
 let menuT = 0, camD = 6;
 function solidAt(x, y, z){
+  if (woodGround){ const k = woodGround.cell(x, z); if (k >= 0 && y < woodGround.h(x, z) + .25 && y > woodGround.h(x, z) - 1.2) return true; if (woodGround.trunk(x, z, .3)) return true; }
   for (const s of SURF){
     if (s.on === false || s.rail || (s.c && s.r < .6) || !inside(s,x,z,.3)) continue;
     const top = surfaceTop(s,x,z);
@@ -3829,6 +4216,11 @@ function render(dt){
 function hintFor(){
   if (G.chapter === 2){
     { const h = bossHint(); if (h) return h; }
+    if (woodGround){
+      if (woodGround.has('salvataggio') && Math.hypot(B.x - WOOD_CLEARING.x, B.z - WOOD_CLEARING.z) < 5) return 'Hai raggiunto la radura';
+      if (woodGround.near('capanna', B.x, B.z) < 8) return 'La capanna della riva';
+      return G.time < 8 ? 'Esplora il bosco' : '';
+    }
     if (B.z < -34) return 'Hai raggiunto la radura';
     if (B.y < -4 && B.x < -16) return 'La capanna della riva';
     if (B.y < -1) return 'Segui il sentiero sotto il ponte verso la riva';
@@ -4077,7 +4469,7 @@ function frame(now){
   render(G.state === 'play' || G.state === 'menu' ? dt : 0);
   requestAnimationFrame(frame);
 }
-if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; },
+if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
   step:(n, dt) => { for (let i=0;i<n;i++){ update(dt || 1/60); render(dt || 1/60); } return {x:+B.x.toFixed(2), y:+B.y.toFixed(2), z:+B.z.toFixed(2), hp:B.hp, st:B.state, runes:G.runes}; },
   setYaw:v => { camYaw = v; }};
 requestAnimationFrame(frame);
