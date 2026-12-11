@@ -638,6 +638,7 @@ function surfaceTop(s, x, z){
 function groundAt(x, z, y){
   let best = null;
   if (woodGround && woodGround.inZone(x, z)){ const top = woodGround.ground(x, z); if (top !== null && top <= y + .55) best = top; }
+  if (woodGround && woodGround.deck){ const k = woodGround.cell(x, z), top = k < 0 ? -999 : woodGround.deck[k]; if (top > -900 && top <= y + .55 && (best === null || top > best)) best = top; }   // passerelle
   for (const s of SURF){
     if (s.on === false || !inside(s, x, z)) continue;
     const top = surfaceTop(s, x, z);
@@ -1654,7 +1655,8 @@ function woodGroundMat(map){
       vec3 dirt = sRGBToLinear(texture2D(dirtMap, vWXZ/2.6)).rgb;
       float dl = dot(dirt, vec3(.33));
       gr *= mix(vec3(1.), vec3(.62,.78,.6), sc.g);
-      gr = mix(gr, dirt*vec3(1.0,.95,.78) + vec3(.12,.105,.075), sa.r);
+      gr = mix(gr, dirt*vec3(.95,.74,.42) + vec3(.2,.135,.055), sa.r);
+      gr = mix(gr, vec3(.13,.12,.045), smoothstep(.02,.45,sa.r)*(1. - smoothstep(.45,.95,sa.r))*.6);
       gr = mix(gr, vec3(.46,.35,.19)*(.6 + dl*1.3), sa.b);
       gr = mix(gr, dirt*vec3(.36,.24,.15) + vec3(.012,.008,.004), sa.a);
       gr = mix(gr, sRGBToLinear(texture2D(stoneMap, vWXZ/2.4)).rgb*vec3(.85,.82,.76), sa.g);
@@ -1665,6 +1667,94 @@ function woodGroundMat(map){
   return m;
 }
 
+// ---- sentieri disegnati: sulla terra diventano sabbia e lastre, sull'acqua passerelle di legno ----
+function layPaths(map){
+  const {X0, Z0, LW, LH, ter} = map, decks = []; map.deck = new Float32Array(LW*LH).fill(-999);
+  const bridges = map.all('ponte').map(o => [o, (o.rot || 0)*Math.PI/180]), onBridge = (x, z) => bridges.some(([o, a]) => { const dx = x - o.x, dz = z - o.z; return Math.abs((dx*Math.cos(a) - dz*Math.sin(a))/o.scala - .35) < 2.6 && Math.abs((dx*Math.sin(a) + dz*Math.cos(a))/o.scala) < 8.6; });
+  const wetAt = (x, z) => !map.inZone(x, z) || map.ground(x, z) === null;
+  for (const o of map.all('sentiero')){
+    let p = (o.punti || []).map(([a, b]) => [o.x + a, o.z + b]); if (p.length < 2) continue;
+    for (let g = 0; g < 2 && p.length > 2; g++){ const q = [p[0]]; for (let i = 0; i < p.length - 1; i++){ const [a, b] = [p[i], p[i+1]]; q.push([a[0]*.75 + b[0]*.25, a[1]*.75 + b[1]*.25], [a[0]*.25 + b[0]*.75, a[1]*.25 + b[1]*.75]); } q.push(p[p.length - 1]); p = q; }
+    const D = .25, half = 1.5*o.scala, S = []; let rest = 0;
+    for (let i = 1; i < p.length; i++){ const [ax, az] = p[i-1], [bx, bz] = p[i], l = Math.hypot(bx - ax, bz - az); if (l < 1e-4) continue; for (; rest <= l; rest += D) S.push({x:ax + (bx - ax)*rest/l, z:az + (bz - az)*rest/l, tx:(bx - ax)/l, tz:(bz - az)/l}); rest -= l; }
+    const n = S.length; if (n < 4) continue;
+    for (const q of S){ q.h = map.h(q.x, q.z); q.wet = !onBridge(q.x, q.z) && [0, -.8, .8].some(f => wetAt(q.x - q.tz*half*f, q.z + q.tx*half*f)); }
+    // tratti sull'acqua, allungati su per la riva ripida fino al piano
+    const on = new Uint8Array(n), runs = [];
+    for (let i = 0; i < n; i++) if (S[i].wet){
+      let b = i; while (b < n - 1 && S[b+1].wet) b++;
+      let l = i, r = b;
+      if (l > 0){ l--; let m = 0; while (l > 2 && m++ < 48 && S[l-2].h - S[l].h > .22) l--; l = Math.max(0, l - 3); }
+      if (r < n - 1){ r++; let m = 0; while (r < n - 3 && m++ < 48 && S[r+2].h - S[r].h > .22) r++; r = Math.min(n - 1, r + 3); }
+      const last = runs[runs.length - 1]; if (last && l <= last[1] + 2) last[1] = r; else runs.push([l, r]); i = b;
+    }
+    for (const [l, r] of runs){ for (let i = l; i <= r; i++) on[i] = 1; decks.push({S:S.slice(l, r + 1), half, a:S[l].wet ? null : S[l].h + .07, b:S[r].wet ? null : S[r].h + .07}); }
+    const cells = (q, rad, f) => { for (let b = Math.floor((q.z - rad - Z0)*2); b <= (q.z + rad - Z0)*2; b++) for (let i = Math.floor((q.x - rad - X0)*2); i <= (q.x + rad - X0)*2; i++){ if (i < 0 || b < 0 || i >= LW || b >= LH) continue; const dx = X0 + (i + .5)/2 - q.x, dz = Z0 + (b + .5)/2 - q.z; f(b*LW + i, dx, dz); } };
+    for (let i = 0; i < n; i++) if (!on[i]) cells(S[i], half, (k, dx, dz) => { if (dx*dx + dz*dz <= half*half && ter[k] !== 97 && ter[k] !== 111) ter[k] = 115; });
+    map.pathCells = cells;
+  }
+  // la quota dei moli: l'altro capo, una passerella vicina, o appena sopra l'acqua
+  const near = (d, q) => { for (const e of decks) if (e !== d && (e.a !== null || e.b !== null)) for (let i = 0; i < e.S.length; i += 2) if (Math.hypot(e.S[i].x - q.x, e.S[i].z - q.z) < e.half + 1){ const a = e.a ?? e.b, b = e.b ?? e.a; return a + (b - a)*i/(e.S.length - 1); } return null; };
+  for (let g = 0; g < 4; g++) for (const d of decks){ if (d.a === null) d.a = near(d, d.S[0]); if (d.b === null) d.b = near(d, d.S[d.S.length - 1]); }
+  for (const d of decks){
+    if (d.a === null && d.b === null) d.a = d.b = map.LEVEL + .7; const arch = d.a !== null && d.b !== null ? Math.min(.6, d.S.length*.25*.025) : 0; d.a ??= d.b; d.b ??= d.a;
+    const n = d.S.length - 1; d.S.forEach((q, i) => { const t = i/n; q.y = d.a + (d.b - d.a)*t*t*(3 - 2*t) + arch*4*t*(1 - t); });
+    for (const q of d.S) map.pathCells(q, d.half + .3, (k, dx, dz) => { if (Math.abs(dx*q.tx + dz*q.tz) <= .4 && Math.abs(dx*q.tz - dz*q.tx) <= d.half) map.deck[k] = Math.max(map.deck[k], q.y); });
+  }
+  return decks;
+}
+// lastre, sassolini e passerelle: tutto fuso in pezzi di 40 m (una sola chiamata di disegno per pezzo)
+function dressPaths(map, decks, pieces){
+  const {X0, Z0, LW, LH, ter} = map, rand = mulberry32(777), V3 = THREE.Vector3, chunks = new Map(), C = h => { const c = lin(h); return [c.r, c.g, c.b]; };
+  const chunk = (kind, x, z) => { const key = kind + Math.floor(x/40) + ',' + Math.floor(z/40); let c = chunks.get(key); if (!c) chunks.set(key, c = {kind, pos:[], col:[], idx:[]}); return c; };
+  const vert = (c, x, y, z, k, l = 1) => { c.pos.push(x, y, z); c.col.push(k[0]*l, k[1]*l, k[2]*l); return c.pos.length/3 - 1; };
+  // distanza dal bordo del sentiero, per mettere le lastre grandi al centro
+  const inn = new Float32Array(LW*LH), path = []; for (let k = 0; k < ter.length; k++) if (ter[k] === 115){ inn[k] = 99; path.push(k); }
+  if (path.length){
+    for (const k of path){ const i = k % LW; inn[k] = i && k >= LW ? Math.min(inn[k], inn[k-1] + .5, inn[k-LW] + .5, inn[k-LW-1] + .707, inn[k-LW+1] + .707) : .5; }
+    for (let q = path.length - 1; q >= 0; q--){ const k = path[q]; if (k + LW + 1 < ter.length) inn[k] = Math.min(inn[k], inn[k+1] + .5, inn[k+LW] + .5, inn[k+LW+1] + .707, inn[k+LW-1] + .707); }
+    const slabs = ['#a98c62', '#957a55', '#b89d72', '#8b7a60', '#a08a68'].map(C), pebbles = ['#8f8a80', '#a39b8c', '#7d7a74'].map(C), grid = new Map(), G = v => Math.floor(v/1.5);
+    const free = (x, z, r) => { for (let b = G(z) - 1; b <= G(z) + 1; b++) for (let a = G(x) - 1; a <= G(x) + 1; a++){ const l = grid.get(a*8192 + b); if (l) for (const q of l) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + r + .05) return false; } return true; };
+    const take = (x, z, r) => { const key = G(x)*8192 + G(z); if (!grid.has(key)) grid.set(key, []); grid.get(key).push([x, z, r]); };
+    const slab = (x, z, r, n, high, k) => {
+      const c = chunk('p', x, z), a0 = rand()*6.28, rr = Array.from({length:n}, () => r*(.88 + rand()*.2)), tone = .9 + rand()*.18, base = c.pos.length/3, ring = (f, h, l) => { for (let i = 0; i < n; i++){ const a = a0 + i/n*6.283, px = x + Math.cos(a)*rr[i]*f, pz = z + Math.sin(a)*rr[i]*f; vert(c, px, map.h(px, pz) + h, pz, k, tone*l); } };
+      vert(c, x, map.h(x, z) + high, z, k, tone*1.04); ring(.8, high*.96, 1.02); ring(.97, high*.55, .86); ring(1.02, -.06, .5);
+      for (let i = 0; i < n; i++){ const j = (i + 1) % n, t = base + 1; c.idx.push(base, t + j, t + i); for (const o of [0, n]) c.idx.push(t + o + i, t + o + j, t + o + n + i, t + o + j, t + o + n + j, t + o + n + i); }
+    };
+    let left = 5000;
+    for (const [r, tries] of [[.68, 1], [.52, 1.6], [.38, 3], [.26, 6], [.17, 6]]) for (let t = Math.min(60000, path.length*tries)|0; t > 0 && left > 0; t--){
+      const k = path[rand()*path.length|0], q = r*(.88 + rand()*.24); if (inn[k] < q*.95) continue;
+      const x = X0 + (k % LW + rand())/2, z = Z0 + ((k/LW|0) + rand())/2; if (!free(x, z, q) || Math.abs(map.h(x + q, z) - map.h(x - q, z)) > q*1.2 || map.deck[k] > -900) continue;
+      take(x, z, q); slab(x, z, q, r > .4 ? 8 : 7, .075 + rand()*.02, slabs[rand()*slabs.length|0]); left--;
+    }
+    // sassolini lungo il bordo
+    let few = 2500; for (const k of path) if (inn[k] < .75 && few > 0 && rand() < .16){ const x = X0 + (k % LW + rand())/2, z = Z0 + ((k/LW|0) + rand())/2, q = .09 + rand()*.11; if (!free(x, z, q) || map.deck[k] > -900) continue; take(x, z, q); slab(x, z, q, 6, q*.85, pebbles[rand()*3|0]); few--; }
+  }
+  // passerelle
+  const box = (c, o, u, v, w, k, l = 1) => { // parallelepipedo: centro o, mezzi lati u v w
+    const P = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]].map(([a, b, d]) => [0,1,2].map(i => o[i] + u[i]*a + v[i]*b + w[i]*d));
+    for (const [f, s] of [[[3,7,6,2], 1.06], [[0,1,5,4], .6], [[0,3,2,1], .84], [[4,5,6,7], .84], [[0,4,7,3], .78], [[1,2,6,5], .78]]){ const n = f.map(i => vert(c, ...P[i], k, l*s)); c.idx.push(n[0], n[1], n[2], n[0], n[2], n[3]); }
+  };
+  const beam = (c, p, q, r, k, l) => { const d = new V3(q[0]-p[0], q[1]-p[1], q[2]-p[2]), len = d.length() || 1; d.divideScalar(len); const a = Math.abs(d.y) > .9 ? new V3(1,0,0) : new V3(0,1,0), u = new V3().crossVectors(d, a).normalize(), v = new V3().crossVectors(u, d); box(c, [(p[0]+q[0])/2, (p[1]+q[1])/2, (p[2]+q[2])/2], [u.x*r, u.y*r, u.z*r], [v.x*r, v.y*r, v.z*r], [d.x*len/2, d.y*len/2, d.z*len/2], k, l); };
+  const woods4 = ['#b07a45', '#a06c3a', '#be8850', '#96643a'].map(C), dark = C('#6b4526'), rail = C('#8c5d34');
+  for (const d of decks){
+    const n = d.S.length - 1, wide = d.half + .1, end = (q, f, up) => [q.x - q.tz*wide*f, q.y + up, q.z + q.tx*wide*f];
+    for (let i = 0; i <= n; i += 2){ const q = d.S[i], c = chunk('w', q.x, q.z), yaw = (rand() - .5)*.07, tx = q.tx*Math.cos(yaw) - q.tz*Math.sin(yaw), tz = q.tx*Math.sin(yaw) + q.tz*Math.cos(yaw), w = wide + rand()*.14; box(c, [q.x, q.y - .06 + (rand() - .5)*.03, q.z], [-tz*w, 0, tx*w], [0, .05, 0], [tx*.215, 0, tz*.215], woods4[rand()*4|0], .92 + rand()*.16); }
+    const STEP = 11, posts = []; for (let i = 0; i <= n; i += STEP) posts.push(i); if (n - posts[posts.length - 1] > 4) posts.push(n); else posts[posts.length - 1] = n;
+    posts.forEach((i, j) => { const q = d.S[i], c = chunk('w', q.x, q.z);
+      for (const f of [-1, 1]){
+        const [x, , z] = end(q, f, 0), floor = Math.max(map.LEVEL - 1.2, map.h(x, z) - .4); beam(c, [x, Math.min(floor, q.y - .3), z], [x, q.y + 1, z], .1, dark); box(c, [x, q.y + 1.04, z], [.13, 0, 0], [0, .05, 0], [0, 0, .13], rail);
+        if (j){ const p = d.S[posts[j-1]]; for (const [up, r, k] of [[.86, .06, rail], [.45, .045, rail], [-.2, .1, dark]]) beam(c, end(p, f, up), end(q, f, up), r, k); }
+      }
+      if (j) { const p = d.S[posts[j-1]]; beam(c, [p.x, p.y - .2, p.z], [q.x, q.y - .2, q.z], .09, dark); }
+    });
+  }
+  const stoneMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.95, metalness:0}), woodMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:.85, metalness:0});
+  for (const c of chunks.values()){
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c.col, 3)); g.setIndex(c.idx); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, c.kind === 'p' ? stoneMat : woodMat); m.name = c.kind === 'p' ? 'Lastre del sentiero' : 'Passerella'; m.receiveShadow = true; m.castShadow = c.kind === 'w'; scene.add(m); pieces.push(m);
+  }
+}
 function buildMapWoods(){
   const map = woodGround = WMAP, first = scene.children.length, {W, H, X0, Z0, N, LW, LH, ter} = map;
   const V3 = THREE.Vector3, M4 = new THREE.Matrix4(), P = new V3(), Q = new THREE.Quaternion(), S = new V3(), UP = new V3(0, 1, 0);
@@ -1706,6 +1796,7 @@ function buildMapWoods(){
     }
   }
 
+  const decks = layPaths(map);
   // ---- terreno: una maglia di 1 m, a pezzi di 40 m (si disegnano solo quelli vicini e inquadrati) ----
   const pos = new Float32Array(N*(H + 1)*3), uv = new Float32Array(N*(H + 1)*2), col = new Float32Array(N*(H + 1)*3), rock = new Float32Array(N*(H + 1)), idx = new Uint32Array(W*H*6), PIECE = 40, SEA = 190;
   for (let b = 0, k = 0; b <= H; b++) for (let i = 0; i <= W; i++, k++){ pos[k*3] = X0 + i; pos[k*3+1] = map.alt[k]; pos[k*3+2] = Z0 + b; uv[k*2] = (X0 + i)/2.2; uv[k*2+1] = (Z0 + b)/2.2; }
@@ -1729,6 +1820,7 @@ function buildMapWoods(){
     const c = new V3(X0 + (i0 + i1)/2, (lo + hi)/2, Z0 + (b0 + b1)/2); g.boundingSphere = new THREE.Sphere(c, Math.hypot(i1 - i0, b1 - b0, hi - lo)/2);
     const m = new THREE.Mesh(g, landMat); m.name = 'Terreno del bosco'; m.receiveShadow = true; scene.add(m); pieces.push(m);
   }
+  dressPaths(map, decks, pieces);
   // ---- acqua: il fiume (ovunque il suolo scende sotto la sua quota) e gli stagni dipinti ----
   const rc = cv(128), rg = rc.getContext('2d'); rg.fillStyle = '#527b78'; rg.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 64; i++){ const x = (i*37.31)%128, y = (i*21.73)%128; rg.fillStyle = i%4 ? 'rgba(170,207,193,.12)' : 'rgba(26,53,60,.23)'; rg.fillRect(x, y, 10 + i%21, 1 + i%2); if (x + 30 >= 128) rg.fillRect(x - 128, y, 10 + i%21, 1 + i%2); }
@@ -1767,7 +1859,7 @@ function buildMapWoods(){
   const steep = (x, z) => Math.max(Math.abs(map.h(x + .6, z) - map.h(x - .6, z)), Math.abs(map.h(x, z + .6) - map.h(x, z - .6))) > .95;
   const bridges = map.all('ponte'), onDeck = (x, z) => bridges.some(o => { const a = rad(o), dx = x - o.x, dz = z - o.z, lx = (dx*Math.cos(a) - dz*Math.sin(a))/o.scala, lz = (dx*Math.sin(a) + dz*Math.cos(a))/o.scala; return Math.abs(lx - .35) < 3 && lz < 9 && lz > -9; });
   const solid = map.objs.filter(o => o.tipo === 'masso' || o.tipo === 'sasso' || o.tipo === 'capanna' || o.tipo === 'germoglio');
-  const busy = (x, z) => onDeck(x, z) || map.trunk(x, z, .4) || steep(x, z) || solid.some(o => Math.hypot(o.x - x, o.z - z) < (o.tipo === 'capanna' ? 4.2 : .9*o.scala));
+  const busy = (x, z) => onDeck(x, z) || map.deck[map.cell(x, z)] > -900 || map.trunk(x, z, .4) || steep(x, z) || solid.some(o => Math.hypot(o.x - x, o.z - z) < (o.tipo === 'capanna' ? 4.2 : .9*o.scala));
   // il prato cresce solo attorno a Brann: piastrelle di 6 m calcolate una volta e poi ricopiate
   const TILE = 6, REACH = 5, tiles = new Map(), bump = (x, z) => .5 + .5*Math.sin(x*.31 + z*.17)*Math.sin(z*.23 - x*.13);
   const meadow = [[GRASS_GEOS[0], meadowTuft, 4800, 'Ciuffi del prato'], [GRASS_GEOS[0], meadowTuft, 2400, 'Erba alta'], [flowerGeo, meadowFlower, 3000, 'Fiori del prato']].map(([geo, m, max, name]) => {
@@ -1818,7 +1910,7 @@ function buildMapWoods(){
     }
   }, undefined, error => console.warn(name + ':', error));
   const NEAR = 16, MID = 36, MAPLES = 6, BUSHES = 20, SIGHT = 120, slots = {}; let lastX = 1e9, lastZ = 0, growing = false;   // quanti alberi e cespugli per ogni livello di dettaglio
-  const bushes = map.all('cespuglio');
+  const bushes = map.all('cespuglio').filter(o => { const k = map.cell(o.x, o.z); return k < 0 || (ter[k] !== 115 && map.deck[k] < -900); });   // niente cespugli in mezzo ai sentieri
   props('masso.b64.txt', 2.2, map.all('masso'), 'Massi del bosco');
   props('tronco.b64.txt', 3.2, map.all('tronco'), 'Tronchi caduti');
   props('cespuglio.b64.txt', 1.6, bushes.slice(0, BUSHES), 'Cespugli vicini', {lod:true, slot:'bushNear'});
@@ -4223,7 +4315,7 @@ function miniBake(){
       const sea = ter[k] === 111, q = sea ? (y < LEVEL ? COL.o : COL.r) : wet ? COL.a : byCode[ter[k]] || COL.p, l = wet || ter[k] === 97 ? 1 : clamp(1 + (map.h(x + .7, z + .7) - map.h(x - .7, z - .7))*.22, .55, 1.3);
       d[k*4] = q[0]*l; d[k*4+1] = q[1]*l; d[k*4+2] = q[2]*l; d[k*4+3] = 255;
     }
-    sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, map.W, map.H); g.fillStyle = '#cfa868'; for (let k = 0; k < ter.length; k++) if (ter[k] === 115) g.fillRect(x0 + (k % LW)/2 - .3, z0 + (k/LW|0)/2 - .3, 1.1, 1.1);   // sentieri un po' più larghi: da così piccoli non si vedrebbero
+    sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, map.W, map.H); g.fillStyle = '#cfa868'; for (let k = 0; k < ter.length; k++) if (ter[k] === 115) g.fillRect(x0 + (k % LW)/2 - .3, z0 + (k/LW|0)/2 - .3, 1.1, 1.1); if (map.deck){ g.fillStyle = '#a06c3a'; for (let k = 0; k < ter.length; k++) if (map.deck[k] > -900) g.fillRect(x0 + (k % LW)/2 - .1, z0 + (k/LW|0)/2 - .1, .7, .7); }   // sentieri un po' più larghi: da così piccoli non si vedrebbero
     const at = (o, fn) => { g.save(); g.translate(o.x, o.z); g.rotate(-(o.rot || 0)*Math.PI/180); g.scale(o.scala, o.scala); fn(); g.restore(); };
     const rect = (x, z, w, h, col) => { g.fillStyle = col; g.fillRect(x, z, w, h); };
     for (const o of map.all('cespuglio')){ const r = .48*o.scala; for (const [w, col] of [[.35, '#2c5524'], [0, '#69a838']]) for (const [dx, dz] of [[-.75, .3], [.75, .3], [0, -.5]]) dot(o.x + dx*r, o.z + dz*r, r + w, col); dot(o.x - r*.2, o.z - r*.6, r*.45, '#93cc55'); }
