@@ -3050,7 +3050,7 @@ function mkStaff(){
 }
 const HEROES = {
   brann:  {name:'Brann', file:'brann.b64.txt', h:1.4, hp:100, speed:4.65, btn:['ASCIA','SCUDO','GIRO'],
-           want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62}, clip:{air:'combo'}},
+           want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'combo', cbash:'bash', fin:'chop'}},
   elarion:{name:'Elarion', file:'elarion.b64.txt', h:1.78, hp:85, speed:6.6, btn:['MAGIA','BARRIERA','NOVA'],
            want:{combo:.85, chop:1.35, spin:1.25, bash:.8, air:.6}, clip:{air:'combo', bash:'cast2'}},
 };
@@ -3684,7 +3684,11 @@ const ATK_B = {
   spin: { wins:[[.15,.5],[.5,.85]], dmg:2, range:3.1, cone:4, kb:8, heavy:true },
   bash: { wins:[[.25,.55]], dmg:.5, range:1.9, cone:1, kb:11, stun:1.4 },
   air:  { wins:[[.12,.42]], dmg:2, range:2, cone:1.4, kb:5, blade:2.6, bladeKind:'d' },
+  // combo a 4 colpi (stile Link): i due fendenti di combo, poi colpo di scudo (cbash) e colpo finale dall'alto (fin)
+  cbash:{ wins:[[.25,.55]], dmg:.8, range:2.1, cone:1.2, kb:7, stun:1.2 },
+  fin:  { wins:[[.42,.62]], dmg:2.5, range:3, cone:1.4, kb:10, blade:5, bladeKind:'v' },
 };
+const RUSH_ATK = {wins:[[0, 1]], dmg:1, range:3.5, cone:4, kb:0};   // raffica dopo la schivata perfetta (non è uno stato di ATK)
 // Elarion: sfere magiche a distanza (range -9 = nessun colpo corpo a corpo)
 const ATK_E = {
   combo:{ wins:[[.34,.5]], dmg:1.2, range:-9, cone:0, kb:3, orb:{max:11, size:.26, color:'#8fd0ff'} },
@@ -3699,6 +3703,31 @@ function nearestEnemy(maxD, dirYaw, cone){
   for (const e of ENT){ if (!e.alive) continue; const dx = e.x - B.x, dz = e.z - B.z, d = Math.hypot(dx, dz);
     if (d < bd && Math.abs(angDiff(Math.atan2(dx, dz), dirYaw)) < cone && Math.abs(e.y - B.y) < 3.5){ bd = d; best = e; } }
   return best;
+}
+function nextChain(){ if (HERO !== 'brann' || G.time - (B.chainEnd ?? -9) > .45) return 'combo'; return {combo:'cbash', cbash:'fin'}[B.lastAtk] || 'combo'; }
+// ---- raffica: schivata all'ultimo momento = il mondo rallenta e ogni tocco è un colpo ----
+let rushEl = null;
+function startRush(sx, sz){
+  if (HERO !== 'brann' || G.rush > 0 || G.time - (B.rushEnd ?? -9) < 1.2) return;
+  let tg = null, bd = 6; for (const e of ENT){ if (!e.alive || e === DUMMY) continue; const d = Math.hypot(e.x - sx, e.z - sz); if (d < bd){ bd = d; tg = e; } }
+  if (!tg) return;
+  G.rush = 2.6; B.rushTgt = tg; B.rushN = 0; toast('RAFFICA! Tocca veloce!'); sfx('fade', 1.3); sfx('tell', 1.5); G.flash = .2; G.fovK = 1.2; hitStop(.06); buzz([30, 30, 30]);
+  if (!rushEl){ rushEl = document.createElement('div'); rushEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .18s;background:radial-gradient(ellipse at center,rgba(170,210,255,0) 45%,rgba(120,170,255,.38) 100%);box-shadow:inset 0 0 90px rgba(200,225,255,.55)'; document.body.appendChild(rushEl); }
+  rushEl.style.opacity = '1';
+}
+function endRush(){
+  G.rush = 0; B.rushEnd = G.time; if (rushEl) rushEl.style.opacity = '0';
+  const e = B.rushTgt; B.rushTgt = null; if (B.state === 'rush') B.state = 'move';
+  if (B.rushN > 0 && e){ G.shake = Math.max(G.shake, .35); hitStop(.1); sfx('slam', 1.2); burst(e.x, e.y + 1, e.z, '#e8f2ff', 24, 5, true, .5); }
+}
+function rushStrike(){
+  const e = B.rushTgt; if (!e || !e.alive){ endRush(); return; }
+  const a = Math.atan2(B.x - e.x, B.z - e.z) + rnd(-1, 1), r = (e.rad || .6) + .9, nx = e.x + Math.sin(a)*r, nz = e.z + Math.cos(a)*r, g = groundAt(nx, nz, B.y + .6);
+  burst(B.x, B.y + 1, B.z, '#cfe2ff', 6, 1.5, true, .25);   // scia dove era
+  if (g !== null && Math.abs(g - B.y) < .7 && !blocked(nx, nz, g, .35)){ B.x = nx; B.z = nz; B.y = g; }
+  B.face = Math.atan2(e.x - B.x, e.z - B.z); B.state = 'rush'; B.stT = 0; B.vx = B.vz = 0; B.atkN = (B.atkN || 0) + 1; B.rushN++;
+  play(B.rushN % 2 ? 'combo' : 'chop', true, .03, B.rushN % 2 ? 3.2 : 4); sfx('swing', 1.2 + (B.rushN % 3)*.1);
+  hitEnt(e, RUSH_ATK, B.x, B.z); burst(e.x, e.y + 1.1, e.z, '#ffffff', 8, 3.5, false, .3); hitStop(.03); G.shake = Math.max(G.shake, .1);
 }
 function startAttack(name){
   // mira automatica: si gira verso il nemico più vicino davanti
@@ -3872,7 +3901,8 @@ function updWood(o, dt){
   o.wob = Math.max(0, o.wob - dt); o.g.rotation.z = Math.sin(o.wob*45)*o.wob*.22; o.g.rotation.x = Math.cos(o.wob*38)*o.wob*.12;
 }
 function hurt(d, sx, sz, kind){
-  if (B.dead || B.inv > 0 || B.state === 'open' || B.state === 'push' || B.state === 'roll' || (B.state === 'dash' && B.stT < .2) || G.state !== 'play') return 'none';   // capriola e scatto: invulnerabile   // mentre apre o spinge non viene colpito
+  if (!B.dead && kind !== 'fall' && G.state === 'play' && ((B.state === 'roll' && B.stT < .32) || (B.state === 'dash' && B.stT < .2))) startRush(sx, sz);   // schivata all'ultimo momento
+  if (B.dead || B.inv > 0 || B.state === 'open' || B.state === 'push' || B.state === 'roll' || (B.state === 'dash' && B.stT < .2) || G.rush > 0 || G.state !== 'play') return 'none';   // capriola e scatto: invulnerabile   // mentre apre o spinge non viene colpito
   const front = Math.abs(angDiff(Math.atan2(sx - B.x, sz - B.z), B.face)) < 1.4;
   if (B.state === 'block' && front && kind !== 'fall'){
     sfx('clang'); burst(B.x + Math.sin(B.face)*.6, B.y + 1, B.z + Math.cos(B.face)*.6, '#ffd27a', 8, 3); G.shake = .1; hitStop(.04); buzz(18);
@@ -4081,7 +4111,9 @@ function update(dt){
     if (free && !B.onGround && aPress && B.airAtk < 2){ B.atkUsed = true; B.airAtk++; startAttack('air'); }
     if (free && inp.a && !B.atkUsed && B.atkHeld > .32 && B.onGround){ B.atkUsed = true; startAttack('chop'); }
     if (quickTap) B.atkUsed = false;
-    if (aRel && !B.atkUsed && (free || B.state === 'combo')){ B.atkUsed = true; if (free) startAttack(B.onGround ? 'combo' : 'air'); else B.queued = true; }
+    if (G.rush > 0 && aRel && !B.atkUsed){ B.atkUsed = true; rushStrike(); }
+    if (B.state === 'rush' && B.stT > .2) B.state = 'move';
+    if (aRel && !B.atkUsed && (free || B.state === 'combo' || B.state === 'cbash' || B.state === 'fin')){ B.atkUsed = true; if (free) startAttack(B.onGround ? nextChain() : 'air'); else B.queued = true; }
     if (sPress && free && B.spinCd <= 0 && B.onGround){ if (HERO === 'brann' && PROG.potere === 'carica'){ startAttack('chop'); B.spinCd = 5; } else startAttack('spin'); }
     if (inp.b && free && B.onGround){ B.state = 'block'; B.stT = 0; play('block', true, .08, 1.6); }
     if (B.state === 'block' && !inp.b) B.state = 'move';
@@ -4198,12 +4230,14 @@ function update(dt){
         }
       });
       if (G.state !== 'play') return;
+      if (B.state === 'fin' && B.win === 0 && !B.chopFx && p > .5){ B.chopFx = true; const fx = B.x + Math.sin(B.face)*1.5, fz = B.z + Math.cos(B.face)*1.5; burst(fx, B.y + .05, fz, '#e0c8a0', 18, 4.5, false, .45); burst(fx, B.y + .1, fz, '#fff2c8', 8, 3, true, .35); slashRing(2.2, '#ffe6b0'); sfx('chop', 1.1); G.shake = Math.max(G.shake, .28); hitStop(.07); buzz(30); }
       if (B.state === 'chop' && B.win === 0 && !B.chopFx && p > .5){ B.chopFx = true; burst(B.x + Math.sin(B.face)*1.4, B.y + .05, B.z + Math.cos(B.face)*1.4, '#d8c0a0', 14, 4, false, .4); sfx('chop'); G.shake = Math.max(G.shake, .22); }
       const endAt = B.queued ? Math.min(.97, a.wins[a.wins.length - 1][1] + .1) : .97;
       if (p >= endAt){
         const q = B.queued; B.queued = false; B.chopFx = false;
+        B.lastAtk = B.state; B.chainEnd = G.time;
         B.state = 'move'; B.stT = 0; B.airAnim = false;
-        if (q) startAttack(B.onGround ? 'combo' : 'air');
+        if (q) startAttack(B.onGround ? nextChain() : 'air');
       }
     }
 
@@ -4254,7 +4288,8 @@ function update(dt){
   }
   updFlies(dt); updDrops(dt);
   if (woodGround) woodGround.follow(B.x, B.z);
-  // nemici
+  // nemici (durante la raffica quasi fermi)
+  const rushK = G.rush > 0 ? .06 : 1; dt *= rushK;
   for (const e of ENT){
     if (!e.alive || e === DUMMY) continue;
     e.t0 += dt; if (e.flash > 0) e.flash -= dt; if (e.stun > 0) e.stun -= dt; if (e.cd > 0) e.cd -= dt;
@@ -4348,6 +4383,7 @@ function update(dt){
     const fl = e.flash > 0;
     if (fl !== e.wasFlash){ e.wasFlash = fl; e.mesh.traverse(o => { if (o.isMesh && o.material !== SH.eye && o.material !== SH.crack){ if (fl){ o.userData.m0 = o.material; o.material = o.isSkinnedMesh ? SH_HITSK : SH.hit; } else if (o.userData.m0) o.material = o.userData.m0; } }); }
   }
+  dt /= rushK;
 
   updBlades(dt);
 
@@ -4483,7 +4519,7 @@ function startGateReveal(){
   const fade = reducedMotion || camPos.distanceTo(shot) > 15 || camPos.z < z + 2.5 || Math.abs(B.y - y) > 1.2;
   GATE.reveal = {elapsed:0, from:camPos.clone(), aim:camLook.clone(), shot, focus, fade, reducedMotion};
   G.state = 'gateReveal';
-  G.shake = G.flash = G.fovK = G.hs = G.slow = 0;
+  G.shake = G.flash = G.fovK = G.hs = G.slow = 0; if (G.rush > 0) endRush();
   B.queued = false; B.atkHeld = 0;
   nearGate = false;
   show('gateReveal');
@@ -5281,6 +5317,7 @@ function frame(now){
   if (G.state !== 'play'){ G.hs = 0; G.slow = 0; }
   if (G.hs > 0){ G.hs -= dt; dt = 0; }
   else if (G.slow > 0){ G.slow -= dt; dt *= .35; }
+  if (G.rush > 0){ if (G.state !== 'play' || B.dead) endRush(); else { G.rush -= cameraDt; if (G.rush <= 0) endRush(); } }
   if (QK.on) dt *= .12;   // barra armi o ruota poteri aperte: il tempo rallenta
   if (G.state === 'play' && dt > 0) update(dt);
   if (G.state === 'gateReveal') updateGateReveal(cameraDt);
@@ -5289,7 +5326,7 @@ function frame(now){
   render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'pause' && PM.cam ? cameraDt : 0);
   requestAnimationFrame(frame);
 }
-if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, BREAK, PROG, rt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
+if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, BREAK, PROG, rt, startRush, hurt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
   step:(n, dt) => { for (let i=0;i<n;i++){ update(dt || 1/60); render(dt || 1/60); } return {x:+B.x.toFixed(2), y:+B.y.toFixed(2), z:+B.z.toFixed(2), hp:B.hp, st:B.state, runes:G.runes}; },
   setYaw:v => { camYaw = v; }};
 requestAnimationFrame(frame);
