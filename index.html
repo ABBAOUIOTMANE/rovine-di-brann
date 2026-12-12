@@ -2145,7 +2145,11 @@ function buildMapWoods(){
   const bushes = map.all('cespuglio').filter(o => { const k = map.cell(o.x, o.z); return k < 0 || (ter[k] !== 115 && map.deckY(k) < -900); });   // niente cespugli in mezzo ai sentieri
   props('masso.b64.txt', 2.2, map.all('masso'), 'Massi del bosco');
   // un modello per oggetto (pochi): si scuote ai colpi e sparisce in schegge, i muri se ne vanno con lui
+  // tronchi e ceppi che si rompono: stessa corteccia bruno-arancio degli alberi intorno (moltiplicatori lineari, regolati a occhio sullo schermo)
+  const BARK = {'tronco.b64.txt':[3.9, 1.95, 1.35], 'oggetto-ceppo-coi-funghi.b64.txt':[2.9, 1.5, 1.1], 'oggetto-ceppo-col-muschio.b64.txt':[3.2, 2.1, 1.15]};
+  const tintBark = (model, file) => { const k = BARK[file]; if (k) model.traverse(q => { if (q.isMesh) for (const m of [].concat(q.material)) m.color.setRGB(k[0], k[1], k[2]); }); };
   const breakables = (file, len, list, name, walls, opt) => list.length && loadGlb(file, ({scene:model}) => {
+    tintBark(model, file);
     model.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(model), size = box.getSize(new V3()), k = len/(opt.tall ? size.y : Math.max(size.x, size.y, size.z));
     for (const o of list){
       const g = new THREE.Group(), hold = new THREE.Group(), m = model.clone();
