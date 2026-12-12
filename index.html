@@ -799,6 +799,9 @@ function gobVoice(e, w){
   else if (e.gk === 'C'){ if (w === 'hit') sfx('roar2', r*1.3); else { sfx('roar', w === 'die' ? .75 : r); sfx('roar2', w === 'die' ? .7 : r); } }
   else if (e.gk === 'P'){ if (w === 'hit') sfx('gobGrunt', r*.55); else if (w === 'die'){ sfx('roar', .6); sfx('dpDie', .5); } else if (w === 'see') sfx('roar2', r*.8); else sfx('gobGrunt', r*.45); }   // voce di legno, bassa
   else if (e.gk === 'R'){ if (w === 'hit') sfx('gobGrunt', r*1.35); else if (w === 'die') sfx('dpDie', r*.8); else if (w === 'see'){ sfxSeq('gobGrunt', 3, .11, r*1.5); sfx('roar2', r*1.2); } else sfxSeq('gobGrunt', 2, .09, r*1.45); }   // gracidio
+  else if (e.gk === 'O'){ if (w === 'hit') sfx('gobGrunt', r*.6); else if (w === 'die'){ sfx('dpDie', .55); sfx('roar2', .6); } else if (w === 'see') sfx('roar2', r*.7); else sfx('gobGrunt', r*.5); }
+  else if (e.gk === 'V'){ if (w === 'die') sfx('squeal', r*1.4); else if (w === 'hit') sfx('gobHit', r*1.5); else sfxSeq('cackle', w === 'see' ? 3 : 2, .06, r*1.4); }
+  else if (e.gk === 'S'){ if (w === 'die') sfx('dpDie', r*1.3); else if (w === 'hit') sfx('gobGrunt', r*1.6); else sfxSeq('cackle', 3, .12, r*.8); }
   else if (e.gk === 'Q'){ if (w === 'hit') sfx('roar2', r*1.15); else { sfx('roar', w === 'die' ? .55 : r*.8); sfx('roar2', r*.7); } }   // voce di quercia, profonda
   else sfx(w === 'die' ? 'edie' : 'hit');
 }
@@ -1771,7 +1774,7 @@ function buildBeyondGate(){
    se il file manca resta buildBeyondGate. Il formato è spiegato in game-progress.md della cartella principale. */
 let WMAP = null, WCAT = {}, wmapPending = true;
 const WSTONES = [];   // pietre del Germoglio messe nella mappa
-const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', pigna:'P', rana:'R', boss:'Q'};
+const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', pigna:'P', rana:'R', boss:'Q', rospo:'O', veloce:'V', sciamana:'S'};
 const wmapReady = Promise.all([
   /[?&]senzamappa\b/.test(location.search) ? null : fetch('mappa-livello-2.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null),
   fetch('oggetti.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
@@ -2628,7 +2631,7 @@ function bookNote(kind, key, v){
   else if (kind === 'lore'){ if (!PROG.lore.includes(key)) PROG.lore.push(key); }
   saveProg();
 }
-const REWARD = {D:{xp:10, c:3}, Dp:{xp:20, c:6}, C:{xp:120, c:40}, P:{xp:40, c:12}, R:{xp:30, c:10}, Q:{xp:150, c:50}};   // in base alla forza del nemico
+const REWARD = {D:{xp:10, c:3}, Dp:{xp:20, c:6}, C:{xp:120, c:40}, P:{xp:40, c:12}, R:{xp:30, c:10}, Q:{xp:150, c:50}, O:{xp:40, c:12}, V:{xp:25, c:8}, S:{xp:35, c:12}};   // in base alla forza del nemico
 const xpNeed = l => 50 + l*35;
 const AXES = {base:{name:'di Brann', mul:1}, grukk:{name:'di Grukk', mul:1.3}, boscaiolo:{name:'del Boscaiolo', mul:1.08}};
 function dmgMul(){ return HERO === 'brann' ? (1 + PROG.lvl*.06)*AXES[PROG.axe].mul : 1; }   // +6% danno per livello
@@ -3205,11 +3208,22 @@ const GOBDEF = {
   P:  {file:'guardianoPigna.b64.txt', h:1.6, w:1, hp:8, sp:1.3, dmg:18}, // Guardiano Pigna: difende la capanna della riva (livello 2)
   Q:  {file:'cavaliereQuercia.b64.txt', h:2.6, w:1, hp:5, sp:1.7, dmg:0}, // Cavaliere della Quercia: boss della radura, 5 ferite (vedi BOSS)
   R:  {file:'cavaliereRana.b64.txt', h:1.35, w:1, hp:6, sp:2.1, dmg:16}, // Cavaliere Rana: dorme sotto il ponte del bosco, lancia nella mano sinistra
+  // tre rane del mondo grande: si caricano solo quando Brann si avvicina (lazy), ognuna con armi e mosse sue
+  O:  {file:'ranaRospo.b64.txt', h:1.35, w:1, hp:8, sp:1.35, dmg:22, lazy:1},    // Rospo con la mazza: lento, colpi pesanti
+  V:  {file:'ranaVeloce.b64.txt', h:1.12, w:1, hp:3, sp:3.6, dmg:9, lazy:1},     // Rana veloce: due pugnali, rapidissima
+  S:  {file:'ranaSciamana.b64.txt', h:1.07, w:1, hp:4, sp:1.05, dmg:14, lazy:1}, // Sciamana: resta lontana e lancia magie a terra
 };
 // attacco su misura per chi non usa i colpi dei goblin: clip, durata (s), istanti dei colpi (s), portata extra
 // (una lista = sceglie a caso un attacco ogni volta)
 const GOB_ATK = {P:{name:'combo', dur:1.6, hits:[.72], reach:1.25},
-  R:[{name:'stab', dur:1.6, hits:[.72], reach:1.6}, {name:'combo', dur:2.6, hits:[.75, 1.53], reach:1.45}, {name:'lunge', dur:2.2, hits:[.8], reach:2.1}]};
+  R:[{name:'stab', dur:1.6, hits:[.72], reach:1.6}, {name:'combo', dur:2.6, hits:[.75, 1.53], reach:1.45}, {name:'lunge', dur:2.2, hits:[.8], reach:2.1}],
+  O:[{name:'swing', dur:2.1, hits:[1.12], reach:1.7, shake:.3}, {name:'salto', dur:2.0, hits:[1.2], reach:2.1, shake:.45}],
+  V:[{name:'stab', dur:1.15, hits:[.5, .8], reach:1.05}, {name:'stab2', dur:.9, hits:[.48], reach:1.15}],
+  S:[{name:'magia', dur:1.7, hits:[1.25], mark:'brann', rad:1.35}, {name:'area', dur:1.8, hits:[1.2], mark:'self', rad:2.6, near:1}]};
+// distanza da tenere e distanza d'attacco (oltre al raggio del corpo); passo e velocità della camminata; grido quando vede Brann
+const GOB_RANGE = {R:[1.1, 1.55], O:[.8, 1.45], V:[.4, .95], S:[5, 7.5]};
+const GOB_MOVE = {O:['walk', 1.25], V:['run', 1.05], S:['walk', 1]};
+const GOB_TAUNT = {O:'Il Rospo con la mazza!', V:'Una Rana veloce!', S:'La Sciamana delle rane!'};
 const atkOf = e => { const a = GOB_ATK[e.gk]; return Array.isArray(a) ? e.atk || a[0] : a; };
 const GOBT = {}, CORPSES = [];
 // corpo tozzo e muscoloso come Brann: torace e cosce più grossi, testa e braccia ricompensate
@@ -3247,7 +3261,12 @@ function gripBones(m){ const f = []; m.traverse(o => { if (o.isBone && /RightHan
 function curlGrip(m){ const f = m && m.userData.grip; if (f) for (const b of f) b.quaternion.multiply(/Thumb/.test(b.name) ? THUMB_Q : CURL_Q); }
 function loadGoblins(){
   if (!THREE.SkeletonUtils) return;
-  for (const k in GOBDEF) loadGlb(GOBDEF[k].file, g => {
+  for (const k in GOBDEF) if (!GOBDEF[k].lazy) loadGob(k);
+  loadGlb('armaMazza.b64.txt', g => armaPronta('mazza', g.scene)); loadGlb('armaBastone.b64.txt', g => armaPronta('bastone', g.scene));
+}
+function loadGob(k){
+  if (GOBDEF[k].asked || !THREE.SkeletonUtils) return; GOBDEF[k].asked = 1;
+  loadGlb(GOBDEF[k].file, g => {
     const m = g.scene; m.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
     m.traverse(o => { if (o.isBone && GOB_BULK[o.name]) o.scale.multiplyScalar(GOB_BULK[o.name]); });
     for (const c of g.animations) c.tracks = c.tracks.filter(t => !t.name.endsWith('.scale'));
@@ -3260,6 +3279,16 @@ function loadGoblins(){
     for (const st of STATUES) if (st.gk === k && !st.done) statueFill(st);
     for (const e of ENT) if (e.gk === k && e.alive) gobUpgrade(e);
   }, null, err => console.warn('goblin', k, err));
+}
+// armi delle rane nuove (Hunyuan): lunghezza in unità del modello alto 1,65 → metri; mano e rotazione come nell'anteprima
+const RANA_ARMI = {}, RANA_PRESA = {O:[['mazza', /righthand$/i, [0, .1, 0], [0, 0, -Math.PI/2]]], S:[['bastone', /lefthand$/i, [0, .1, 0], [0, 0, Math.PI/2]]]};
+function armaPronta(n, sc){ sc.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } }); RANA_ARMI[n] = sc; for (const e of ENT) if (e.glb && e.alive) armaRana(e); }
+function armaRana(e){
+  const q = e.glb; if (!q || q.armata) return;
+  if (e.gk === 'V'){ putOn(q.root, /righthand$/i, mkDagger(), [0, .09, 0], [0, 0, Math.PI/2]); putOn(q.root, /lefthand$/i, mkDagger(), [0, .09, 0], [0, 0, -Math.PI/2]); q.armata = 1; return; }
+  const L = RANA_PRESA[e.gk]; if (!L || !L.every(a => RANA_ARMI[a[0]])) return;
+  for (const [n, re, p, r] of L){ const g = new THREE.Group(), w = RANA_ARMI[n].clone(); w.scale.setScalar(GOBDEF[e.gk].h/1.65*1.08); g.add(w); putOn(q.root, re, g, p, r); }
+  q.armata = 1;
 }
 const ST_SK = MAT.statue.clone(); ST_SK.skinning = true;
 // Three r128 misura la geometria a riposo: per una posa congelata servono i vertici deformati.
@@ -3354,7 +3383,7 @@ function updWfx(dt){
     const show = e.alive && e.hp < e.maxHp && Math.hypot(e.x - B.x, e.z - B.z) < 14;
     let b = e.hpbar; if (!show){ if (b) b.style.display = 'none'; continue; }
     if (!b){ b = e.hpbar = document.createElement('div'); b.className = 'ehp'; b.innerHTML = '<i></i>'; WFX.appendChild(b); }
-    const p = toScreen(e.x, e.y + (e.gk === 'P' ? 2.3 : e.gk === 'R' ? 1.85 : 1.55), e.z); if (!p){ b.style.display = 'none'; continue; }
+    const p = toScreen(e.x, e.y + (e.gk === 'P' ? 2.3 : e.gk === 'R' || e.gk === 'O' ? 1.85 : 1.55), e.z); if (!p){ b.style.display = 'none'; continue; }
     b.style.display = 'block'; b.style.transform = 'translate(' + p[0] + 'px,' + p[1] + 'px) translate(-50%,-50%)'; b.firstChild.style.width = Math.max(0, e.hp/e.maxHp*100) + '%';
   }
 }
@@ -3368,10 +3397,11 @@ function gobUpgrade(e){
   else if (e.gk === 'Q') {}   // il maglio fa parte del modello
   else if (e.gk === 'P') {}   // il Guardiano Pigna combatte con gli artigli di radice
   else if (e.gk === 'R') putOn(m, /lefthand$/i, mkFrogSpear(), [-.24, .07, 0], [0, 0, Math.PI/2]);   // animazioni "torcia": arma nella sinistra, punta in avanti
+  else if (GOB_MOVE[e.gk]) {}   // rane nuove: armi in armaRana
   else { putOn(m, /^righthand$/i, mkSpear(), [0, .06, 0], R); putOn(m, /^leftforearm$/i, mkGobShield(), [0, 0, 0], [0, 0, 0]); }
   const mixer = new THREE.AnimationMixer(m), acts = {}; for (const c of T.clips) acts[c.name] = mixer.clipAction(c);
   scene.remove(e.mesh); e.mesh = holder; scene.add(holder); holder.userData = {glb:true};
-  e.glb = {mixer, acts, cur:null, name:'', root:m}; e.wasFlash = false; gobPlay(e, e.gk === 'Q' ? 'wait' : 'idle');
+  e.glb = {mixer, acts, cur:null, name:'', root:m}; e.wasFlash = false; gobPlay(e, e.gk === 'Q' ? 'wait' : 'idle'); armaRana(e);
   if (e.gk === 'Q') m.traverse(o => { if (o.isBone && /Head$/.test(o.name)) e.glb.head = o; });
   if (e.gk === 'R'){ m.traverse(o => { if (!e.glb.head && o.isBone && /head$/i.test(o.name)) e.glb.head = o; }); e.glb.droop = e.sleeping ? 1 : 0; if (e.sleeping) gobPlay(e, 'sleep', false, .5); }
 }
@@ -3385,8 +3415,16 @@ function gobPlay(e, name, once, ts){
 }
 function startGoblinAttack(e){
   const list = GOB_ATK[e.gk]; if (Array.isArray(list)) e.atk = list[Math.floor(Math.random()*list.length)];
+  if (e.gk === 'S') e.atk = Math.hypot(B.x - e.x, B.z - e.z) < e.rad + 2 ? list[1] : list[0];   // da vicino: onda attorno a sé
   const pa = atkOf(e), guard = e.gk === 'Dp', name = pa ? pa.name : guard && e.glb?.acts.chop ? 'chop' : 'combo';
   const dur = pa ? pa.dur : guard ? .8 : .87;
+  const pk = atkOf(e);
+  if (pk && pk.mark){   // cerchio d'avviso dove cadrà la magia: Brann ha il tempo di uscirne
+    if (e.warn) scene.remove(e.warn);
+    e.mx = pk.mark === 'self' ? e.x : B.x; e.mz = pk.mark === 'self' ? e.z : B.z;
+    e.warn = new THREE.Mesh(new THREE.RingGeometry(pk.rad*.82, pk.rad, 36), glowMat('#9dff6a', .55)); e.warn.rotation.x = -Math.PI/2;
+    const gy = groundAt(e.mx, e.mz, (pk.mark === 'self' ? e.y : B.y) + .5); e.warn.position.set(e.mx, (gy ?? B.y) + .08, e.mz); scene.add(e.warn);
+  }
   e.st = 'attack'; e.attackT = 0; e.attackHit = 0;
   if (e.glb){
     const clip = e.glb.acts[name];
@@ -3402,7 +3440,12 @@ function advanceGoblinAttack(e, dt){
   if (e.attackHit < (pa ? pa.hits.length : guard ? 1 : 2) && e.attackT >= impact){
     e.attackHit++;
     const dx = B.x - e.x, dz = B.z - e.z;
-    if (Math.hypot(dx, dz) < e.rad + (pa ? pa.reach : 1.05) && Math.abs(B.y - e.y) < 1.3 &&
+    if (pa && pa.shake){ G.shake = Math.max(G.shake, pa.shake); burst(e.x + Math.sin(e.face)*1.3, e.y + .1, e.z + Math.cos(e.face)*1.3, '#b89a6a', 10, 3, false, .4); sfx('slam', 1.3); }
+    if (pa && pa.mark){
+      burst(e.mx, e.warn ? e.warn.position.y + .2 : B.y + .2, e.mz, '#9dff6a', 22, 4.5, true, .55); sfx('slam', 1.6); G.shake = Math.max(G.shake, .18);
+      if (e.warn){ scene.remove(e.warn); e.warn = null; }
+      if (Math.hypot(B.x - e.mx, B.z - e.mz) < pa.rad && Math.abs(B.y - e.y) < 2.5) hurt(GOBDEF[e.gk].dmg, e.mx, e.mz, 'touch');
+    } else if (Math.hypot(dx, dz) < e.rad + (pa ? pa.reach : 1.05) && Math.abs(B.y - e.y) < 1.3 &&
         Math.abs(angDiff(Math.atan2(dx, dz), e.face)) < 1.35){
       const result = hurt(GOBDEF[e.gk].dmg, e.x, e.z, !guard && e.attackHit === 1 ? 'combo-first' : 'touch');
       if (guard && result === 'blocked'){
@@ -3413,12 +3456,13 @@ function advanceGoblinAttack(e, dt){
       }
     }
   }
-  if (e.attackT >= (pa ? pa.dur : guard ? .8 : .87)){ e.st = 'chase'; e.cd = pa ? 1.1 : guard ? .9 : .65; }
+  if (e.attackT >= (pa ? pa.dur : guard ? .8 : .87)){ e.st = 'chase'; e.cd = pa ? (e.gk === 'S' ? 1.6 : e.gk === 'V' ? .55 : 1.1) : guard ? .9 : .65; }
 }
 function animGoblinGlb(e, dt, near, moving){
   const q = e.glb;
   if (q.lock > 0) q.lock -= dt;                                   // colpito o parata: lascia finire la mossa
   else if (e.sleeping) gobPlay(e, 'sleep', false, .5);
+  else if (moving && GOB_MOVE[e.gk]) gobPlay(e, GOB_MOVE[e.gk][0], false, GOB_MOVE[e.gk][1]);
   else if (moving) gobPlay(e, e.gk === 'C' || e.gk === 'P' ? 'walk' : 'run', false, e.gk === 'D' ? 1.15 : e.gk === 'C' ? 1.1 : e.gk === 'P' ? 1.25 : e.gk === 'R' ? .8 : .85);
   else gobPlay(e, 'idle');
   q.mixer.update(dt); curlGrip(q.root);
@@ -3521,6 +3565,7 @@ function spawnFoe(d){
     if (e.gk === 'R'){ e.h = 1.6; e.rad = .6; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; e.sleeping = true; e.wakeT = 0;
       const g = groundAt(e.x, e.z, e.y + 1.5); if (g !== null){ e.y = e.hy = g; mesh.position.y = g; }
       e.zzz = mkZzz(); scene.add(e.zzz); }
+    if (GOB_MOVE[e.gk]){ e.h = e.gk === 'O' ? 1.6 : 1.3; e.rad = e.gk === 'O' ? .7 : .5; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; }   // rane nuove: si vede solo il modello vero
     if (e.gk === 'Q'){ e.h = 2.7; e.rad = .95; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; bossReset(e); }
     if (d.t === 'shade') gobUpgrade(e);
     if (d.t === 'golem'){ e.gk = 'C'; e.hp = e.maxHp = GOBDEF.C.hp; e.h = 3; gobUpgrade(e); }
@@ -4296,6 +4341,7 @@ function update(dt){
     e.t0 += dt; if (e.flash > 0) e.flash -= dt; if (e.stun > 0) e.stun -= dt; if (e.cd > 0) e.cd -= dt;
     const dx = B.x - e.x, dz = B.z - e.z, d = Math.hypot(dx, dz);
     if (woodGround && (e.gk !== 'Q' || e.st === 'wait')){   // mappa grande: i nemici lontani non si disegnano e stanno fermi
+      if (d < 90 && GOBDEF[e.gk]?.lazy) loadGob(e.gk);
       if (d > 42){ if (e.mesh.parent) scene.remove(e.mesh); continue; }
       if (!e.mesh.parent) scene.add(e.mesh);
     }
@@ -4327,15 +4373,17 @@ function update(dt){
         if (e.gk && e.gk !== 'C' && e.gk !== 'P' && e.st !== 'chase') gobVoice(e, 'see');
         if (e.gk === 'C' && e.glb && !e.taunted){ e.taunted = true; gobPlay(e, 'taunt', true); e.glb.lock = 1.5; e.cd = Math.max(e.cd, 1.6); toast('Grukk, il Capo Goblin!'); gobVoice(e, 'see'); }
         if (e.gk === 'P' && e.glb && !e.taunted){ e.taunted = true; gobPlay(e, 'taunt', true); e.glb.lock = 1.4; e.cd = Math.max(e.cd, 1.5); toast('Il Guardiano Pigna difende la capanna!'); gobVoice(e, 'see'); }
+        if (GOB_TAUNT[e.gk] && e.glb && !e.taunted){ e.taunted = true; const tc = e.glb.acts.taunt; gobPlay(e, 'taunt', true, tc ? tc.getClip().duration/1.5 : 1); e.glb.lock = 1.5; e.cd = Math.max(e.cd, 1.6); toast(GOB_TAUNT[e.gk]); }
         e.st = 'chase'; e.face = Math.atan2(dx, dz);
-        const minD = e.rad + (e.gk === 'R' ? 1.1 : .45);   // la rana tiene la distanza della lancia
+        const rg = GOB_RANGE[e.gk], minD = e.rad + (rg ? rg[0] : .45);   // la rana tiene la distanza della lancia, la sciamana resta lontana
+        if (e.gk === 'S' && d < 3.2 && e.cd > 0){ vx -= dx/d*1.6; vz -= dz/d*1.6; }   // la sciamana indietreggia
         if (d > minD){ const sp = e.gk ? GOBDEF[e.gk].sp : e.t === 'golem' ? 1.6 : 2.9; vx += dx/d*sp; vz += dz/d*sp; }
         if (e.t === 'golem' && d < 3.4 && e.cd <= 0){
           e.st = 'slam'; e.slamT = .9; e.slammed = false; if (e.glb){ gobPlay(e, 'chop', true, 1.2); e.glb.lock = 1.4; }
           e.warn = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.4, 40), glowMat('#c070ff', .5)); e.warn.rotation.x = -Math.PI/2;
           e.warn.position.set(e.x + Math.sin(e.face)*2, e.y + .08, e.z + Math.cos(e.face)*2); scene.add(e.warn);
           if (showLesson('warning')) return;
-        } else if (e.t === 'shade' && d < e.rad + (e.gk === 'R' ? 1.55 : .85) && e.cd <= 0 && Math.abs(B.y - e.y) < 1.3){
+        } else if (e.t === 'shade' && d < e.rad + (GOB_RANGE[e.gk] ? GOB_RANGE[e.gk][1] : .85) && e.cd <= 0 && Math.abs(B.y - e.y) < (e.gk === 'S' ? 3 : 1.3)){
           startGoblinAttack(e); vx = vz = 0;
         }
       } else if (!sees && e.stun <= 0){
@@ -4351,10 +4399,11 @@ function update(dt){
         const ex = e.x + ux*push, ez = e.z + uz*push, g2 = groundAt(ex, ez, e.y + .2);
         if (g2 !== null && Math.abs(g2 - e.y) < .6 && !blocked(ex, ez, e.y, e.rad*.6)){ e.x = ex; e.z = ez; } else if (!blocked(B.x - ux*push, B.z - uz*push, B.y, .35)){ B.x -= ux*push; B.z -= uz*push; }   // si sposta il nemico, Brann resta dov'è
       }
+      if (e.warn && e.gk === 'S' && e.st !== 'attack'){ scene.remove(e.warn); e.warn = null; }   // magia interrotta
       const m = e.mesh; m.position.set(e.x, e.y, e.z);
       m.rotation.y += angDiff(e.face, m.rotation.y)*Math.min(1, dt*8);
       if (e.zzz) updZzz(e.zzz, e.x + Math.sin(e.face)*.15, e.y + 1.05, e.z + Math.cos(e.face)*.15, e.t0, e.sleeping ? 1 : 0);
-      if (e.glb) animGoblinGlb(e, dt, dd < e.rad + 1.1, e.st === 'chase' && e.stun <= 0 && dd > e.rad + (e.gk === 'R' ? 1.15 : .5));
+      if (e.glb) animGoblinGlb(e, dt, dd < e.rad + 1.1, e.st === 'chase' && e.stun <= 0 && dd > e.rad + (GOB_RANGE[e.gk] ? GOB_RANGE[e.gk][0] + .05 : .5));
       else if (m.userData.gob) animGoblin(e, m, dt, dd < e.rad + 1.1);
       else if (e.t === 'shade'){ m.userData.body.position.y = 1.05 + Math.sin(e.t0*4)*.06; m.rotation.z = e.stun > 0 ? Math.sin(e.t0*30)*.15 : 0;
         m.userData['arm-1'].rotation.x = -.5 + Math.sin(e.t0*6)*.3; m.userData['arm1'].rotation.x = -.5 - Math.sin(e.t0*6)*.3; }
@@ -5080,7 +5129,7 @@ const MATS = {
   'legno':      {n:'Legno', c:'#c9955c', chi:'Ceppi e tronchi del bosco', d:'Legna stagionata: si rompe con l’ascia. Servirà per costruire.'},
   'grasso':     {n:'Grasso di rana', c:'#f3ead2', chi:'Sciamana', d:'Bianco crema, quasi trasparente. Morbido e untuoso.'},
 };
-const BOTTINO = {R:['coscia', 'pelle-rana']};
+const BOTTINO = {R:['coscia', 'pelle-rana'], O:['coscia', 'pelle-rospo'], V:['lingua', 'veleno'], S:['lingua', 'grasso']};
 PROG.mats = PROG.mats || {}; PROG.potere = PROG.potere || 'giro';
 function prendiMat(l){
   if (HERO !== 'brann') return;
@@ -5292,6 +5341,9 @@ const PM_BEST = [
   {k:'D', img:'tex/bestiario-goblin.framed.jpeg', dove:'Le Rovine'}, {k:'Dp', img:'tex/bestiario-scudiero.framed.jpeg', dove:'Le Rovine · il ponte'}, {k:'C', img:'tex/bestiario-grukk.framed.jpeg', dove:'Le Rovine · la Porta'},
   {k:'P', img:'tex/bestiario-pigna.jpg', dove:'Il bosco · la capanna della riva', n:'Guardiano Pigna', d:'Difende la capanna della riva. Sotto le scaglie di pigna non si capisce dove finisca il legno.'},
   {k:'R', img:'tex/bestiario-rana.jpg', dove:'Il bosco · sotto il ponte', n:'Cavaliere Rana', d:'Dorme sotto il ponte del bosco. Combatte con una lancia nella mano sinistra.'},
+  {k:'O', img:'tex/bestiario-rospo.jpg', dove:'La strada est · verso il villaggio dei funghi', n:'Rospo con la mazza', d:'Sbarra la strada per il villaggio dei funghi. Lento, ma la sua mazza fa tremare la terra.'},
+  {k:'V', img:'tex/bestiario-veloce.jpg', dove:'La strada ovest · prima del campo', n:'Rana veloce', d:'Aspetta nascosta lungo la strada del campo. Due pugnali e salti rapidissimi.'},
+  {k:'S', img:'tex/bestiario-sciamana.jpg', dove:'Il cerchio di pietre · oltre i funghi', n:'Sciamana delle rane', d:'Prega nel cerchio di pietre. Resta lontana e fa cadere la magia dove stai: esci dal cerchio verde!'},
   {k:'Q', img:'tex/bestiario-quercia.jpg', dove:'Il bosco · la radura', n:'Cavaliere della Quercia', r:'boss', d:'Il guardiano della radura. Lo ferisce solo il colpo caricato: servono cinque ferite per abbatterlo.'},
 ];
 function pmBest(){
