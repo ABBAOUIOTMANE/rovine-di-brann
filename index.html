@@ -2658,6 +2658,13 @@ function giveReward(e){
   if (BOTTINO[e.gk]) setTimeout(() => prendiMat(BOTTINO[e.gk]), 900);
   // il boss lascia il forziere col Libro degli Antenati (l'Ascia del Boscaiolo resta in ITEMS per un forziere futuro)
   if (e.gk === 'C'){ e.loot.chest = 'libro'; bookNote('done', 'grukk'); bookNote('lore', 'grukk'); }
+  // missione della faretra: bisogna battere almeno una volta tutte e tre le rane; l'ultima, chiunque sia, lascia il forziere con la faretra
+  if (e.gk === 'O' || e.gk === 'V' || e.gk === 'S'){
+    const v = PROG.raneVinte = PROG.raneVinte || {}; v[e.gk] = 1; PROG.raneUltima = {x:+e.x.toFixed(1), z:+e.z.toFixed(1)};
+    if (v.O && v.V && v.S && PROG.faretra === 1 && !G.faretraChest){ e.loot.chest = 'faretra'; G.faretraChest = true; setTimeout(() => toast('La rana lascia cadere qualcosa…'), 1400); }
+    else if (PROG.faretra === 1){ const n = (v.O ? 1 : 0) + (v.V ? 1 : 0) + (v.S ? 1 : 0); setTimeout(() => toast('Rane battute: ' + n + ' su 3'), 1400); }
+    saveProg();
+  }
 }
 // bottino a terra: monete e sfere di esperienza saltano fuori dal mostro mentre si dissolve, rimbalzano, si posano e la calamita le attira entro magnetR()
 const DROP_N = 90, MAGNET_BASE = 2;
@@ -2759,6 +2766,9 @@ const ITEMS = {
   boscaiolo:{name:'Ascia del Boscaiolo', rar:'Comune', img:'tex/ascia-comune.png', axe:'boscaiolo',
     stats:[['Attacco', '+8'], ['Velocità', 'Normale'], ['Tipo', 'Ascia a una mano']],
     desc:'Ferro grezzo e manico di frassino. Non è magica, ma non tradisce mai.'},
+  faretra:{name:'La faretra dell\'arciere', rar:'Missione', img:'tex/faretra.png', key:'faretra',
+    stats:[['Tipo', 'Oggetto chiave'], ['Di chi', 'L\'Arciere del bosco'], ['Frecce', 'Ci sono ancora tutte']],
+    desc:'Cuoio consumato e piume verdi. Le rane l\'avevano rubata all\'arciere: riportagliela sulla strada per il villaggio dei funghi.'},
   libro:{name:'Il Libro degli Antenati', rar:'Leggendario', img:'tex/libro-antenati.png', book:true,
     stats:[['Tipo', 'Tomo runico'], ['Contiene', 'Mostri, armi, missioni'], ['Si apre', 'Dalla home e dalla pausa']],
     desc:'Gli antenati vi scrissero ogni nemico, ogni arma e ogni impresa. Le pagine bianche si riempiono mentre cammini.'},
@@ -2864,6 +2874,7 @@ function showItem(c){
   if (it.axe && !PROG.axes.includes(it.axe)){ PROG.axes.push(it.axe); saveProg(); }
   bookNote('item', c.item);
   if (it.book){ PROG.book = true; saveProg(); }
+  if (it.key === 'faretra' && !(PROG.faretra >= 2)){ PROG.faretra = 2; saveProg(); setTimeout(() => toast('Riporta la faretra all\'arciere'), 400); }
   $('#equipBtn').textContent = it.book ? 'Apri il libro' : 'Equipaggia';
   $('#equipBtn').hidden = it.book ? false : (!it.axe || PROG.axe === it.axe); $('#equipBtn').dataset.axe = it.axe || '';
   sfx('win', .7); G.state = 'chest'; show('chest');
@@ -2871,6 +2882,7 @@ function showItem(c){
     if (c.spr){ c.g.remove(c.spr); c.spr.material.dispose(); c.spr = null; }
     chestLessonPending = trainingActive() && !lessonDone('chest');
   };
+  $('#chestOk').textContent = it.key ? 'Prendi' : 'Più tardi';   // oggetto di missione: si prende e basta
   $('#chestOk').onclick = () => { done(); resumeGame(); };
   $('#equipBtn').onclick = it.book
     ? () => { done(); toast('Il Libro degli Antenati è nel tuo zaino: aprilo dalla pausa o dalla home'); G.state = 'pause'; openBook('pause'); }
@@ -4325,7 +4337,7 @@ function update(dt){
       if (e.loot){
         dropLoot(e.x, e.y + .3, e.z, e.loot.c, 'coin');
         dropLoot(e.x, e.y + .3, e.z, e.loot.xp, 'xp');
-        if (e.loot.chest) e.rewardChest = spawnChest(e.x, groundAt(e.x, e.z, e.y + 1) ?? e.y, e.loot.chest);
+        if (e.loot.chest) e.rewardChest = spawnChest(e.x, groundAt(e.x, e.z, e.y + 1) ?? e.y, e.z, e.loot.chest);
         e.loot = null;
       }
       burst(e.x, e.y + .4, e.z, (MONSTER_COL[e.gk] || ['#fff0b0'])[1] || '#fff0b0', 6, 1.2, true, .55);
@@ -5250,7 +5262,8 @@ function pmVoci(){
   if (PM.cat === 'scudi') return br ? (PROG.gear.scudi ?? ['brann']).map(id => ({k:id, n:'Scudo di Brann', img:null, t:'Scudo rotondo', d:'Para i colpi frontali finché lo tieni alzato.', eq:true, az:['Annulla']})) : [];
   if (PM.cat === 'materiali') return Object.keys(MATS).filter(k => PROG.mats[k] > 0).map(k => ({k, n:MATS[k].n, img:'tex/mat-' + k + '.png', q:PROG.mats[k], c:MATS[k].c,
     t:'Materiale · ' + MATS[k].chi, d:MATS[k].d, az:['Getta', 'Annulla']}));
-  if (PM.cat === 'chiave') return PROG.book ? [{k:'libro', n:'Il Libro degli Antenati', img:'tex/libro-antenati.png', t:'Oggetto chiave', d:ITEMS.libro.desc, az:['Leggi', 'Annulla']}] : [];
+  if (PM.cat === 'chiave') return (PROG.book ? [{k:'libro', n:'Il Libro degli Antenati', img:'tex/libro-antenati.png', t:'Oggetto chiave', d:ITEMS.libro.desc, az:['Leggi', 'Annulla']}] : [])
+    .concat(PROG.faretra === 2 ? [{k:'faretra', n:ITEMS.faretra.name, img:ITEMS.faretra.img, t:'Oggetto chiave · missione', d:ITEMS.faretra.desc, az:['Annulla']}] : []);
   return [];
 }
 const PM_VUOTO = {armi:'Nessuna arma.', scudi:'Nessuno scudo.', vestiti:'Nessun vestito trovato. Quando ne indosserai uno, lo vedrai subito addosso.',
@@ -5384,6 +5397,11 @@ const TK_COPIONE = [
 const TK_RISPOSTE = {'Ci penso io!':[{chi:'A', t:'Grazie, amico. Riportami la faretra e te ne sarò molto riconoscente. Non te ne pentirai.', inq:'Avicino', gesto:'grazie'}],
   'Ci devo pensare':[{chi:'A', t:'Capisco. Sarò qui, a nascondermi dalle rane.', inq:'A', gesto:'no'}]};
 const TK_DOPO = [{chi:'A', t:'Le rane sono ancora là fuori, verso il villaggio dei funghi. Riportami la faretra!', inq:'Avicino', gesto:'spiega'}];
+const TK_RIDATA = [   // Brann riporta la faretra
+  {chi:'A', t:'La mia faretra! L\'hai trovata davvero!', inq:'Avicino', gesto:'grazie'},
+  {chi:'B', t:'Le rane non ruberanno più niente. Le ho battute tutte e tre.', inq:'B', gesto:'pugni', reazione:'annuisce'},
+  {chi:'A', t:'Prendi queste monete, amico. E se ti serve una freccia ben tirata, sai dove trovarmi.', inq:'A', gesto:'spiega'}];
+const TK_FINE = [{chi:'A', t:'Con la faretra piena le rane stanno alla larga. Grazie ancora, amico!', inq:'Avicino', gesto:'annuisce'}];
 const TK_GESTO_B = {'Ci penso io!':'pugni', 'Ci devo pensare':'spalle'};
 const TK_PARLA = {A:['parla1', 'parla2', 'spiega'], B:['parla1', 'parla2', 'braccio']}, TK_CALMO = {A:'calmo', B:'idle'}, TK_LOOP = new Set(['parla1', 'parla2', 'idle', 'calmo']);
 const TK_NOME = {A:'Arciere', B:'Brann'}, TK_PIC = {A:'tex/ritratto-arciere.jpg', B:'tex/ritratto-brann.jpg'};
@@ -5480,14 +5498,24 @@ function tkApri(){
   for (const k in keys) keys[k] = false; for (const k in touch) if (typeof touch[k] === 'boolean') touch[k] = false;
   B.face = Math.atan2(TK.x - B.x, TK.z - B.z); TK.want = Math.atan2(B.x - TK.x, B.z - TK.z); B.vx = B.vz = 0; play('idle', false, .3);
   TK.cp.copy(camPos); TK.ct.copy(camLook); tkInquadra('due');
-  setTimeout(() => { TK.lista = (PROG.faretra ? TK_DOPO : TK_COPIONE).slice(); TK.riga = 0; TK.attesa = .9; TK.scelto = ''; }, 380);
+  setTimeout(() => { TK.lista = (PROG.faretra === 3 ? TK_FINE : PROG.faretra === 2 ? TK_RIDATA : PROG.faretra ? TK_DOPO : TK_COPIONE).slice(); TK.ridata = PROG.faretra === 2; TK.riga = 0; TK.attesa = .9; TK.scelto = ''; }, 380);
 }
 function tkChiudi(msg){
   if (G.state !== 'talk') return;
   document.body.classList.remove('film'); tkEl('tkTocca').classList.remove('on'); const ch = tkEl('tkChat'); for (const m of ch.children) m.classList.remove('on'); setTimeout(() => ch.innerHTML = '', 300);
   TK.scrive = null; TK.fase = ''; TK.want = null; G.state = 'play'; tkSuono('whoosh'); tkPosa('A', 'calmo', .5); play('idle', false, .3); TK.bOnce = false;
   if (msg) toast(msg);
-  if (TK.scelto === 'Ci penso io!' && !PROG.faretra){ PROG.faretra = 1; saveProg(); }
+  if (TK.scelto === 'Ci penso io!' && !PROG.faretra){ PROG.faretra = 1; saveProg(); tkFaretraGia(); }
+  if (TK.ridata && PROG.faretra === 2){   // missione compiuta: monete ed esperienza saltano fuori davanti all'arciere
+    TK.ridata = false; PROG.faretra = 3; saveProg(); bookNote('done', 'faretra');
+    const fx = TK.x + Math.sin(TK.grp.rotation.y)*.9, fz = TK.z + Math.cos(TK.grp.rotation.y)*.9;
+    dropLoot(fx, TK.y + .6, fz, 60, 'coin'); sfx('win', .8); burst(fx, TK.y + 1, fz, '#ffe6a0', 26, 4, true, .6);
+    toast('Missione compiuta: la faretra rubata'); setTimeout(() => dropLoot(fx, TK.y + .6, fz, 80, 'xp'), 2600);   // l'esperienza dopo, così il messaggio si legge
+  }
+}
+function tkFaretraGia(){   // missione accettata quando le tre rane erano già state battute: la faretra è dove è caduta l'ultima
+  const v = PROG.raneVinte || {}, u = PROG.raneUltima; if (!(v.O && v.V && v.S) || !u || G.faretraChest) return;
+  G.faretraChest = true; spawnChest(u.x, groundAt(u.x, u.z, 60) ?? WMAP.h(u.x, u.z), u.z, 'faretra'); setTimeout(() => toast('Le rane le hai già battute: la faretra è dove è caduta l\'ultima'), 2900);
 }
 function tkProssima(){
   if (TK.riga >= TK.lista.length){ tkChiudi(TK.scelto === 'Ci penso io!' && !PROG.faretra ? 'Missione: la faretra rubata' : ''); return; }
