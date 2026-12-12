@@ -4043,11 +4043,9 @@ canvas.addEventListener('pointermove', e => {
 });
 const endPtr = e => {
   if (e.pointerId === joy.id){
-    // striscia veloce e lascia: a sinistra/destra = scatto, in giù = capriola all'indietro
+    // striscia veloce e lascia: scatto nella direzione esatta della striscia (avanti, indietro, di lato, in obliquo)
     const dx = e.clientX - joy.ox, dy = e.clientY - joy.oy, dur = performance.now() - (joy.t0 || 0);
-    if (e.type === 'pointerup' && G.state === 'play' && dur < 280 && Math.hypot(dx, dy) > 38){
-      if (Math.abs(dx) > Math.abs(dy)*1.2) rt.flick = dx < 0 ? 'l' : 'r'; else if (dy > Math.abs(dx)*1.2) rt.flick = 'd';
-    }
+    if (e.type === 'pointerup' && G.state === 'play' && dur < 280 && Math.hypot(dx, dy) > 38) rt.flick = {x:dx, y:dy};
     joy.id = null; joy.x = joy.y = joy.m = 0; stickEl.hidden = true;
   }
   if (e.pointerId === dragId) dragId = null;
@@ -4150,7 +4148,7 @@ function update(dt){
   const inp = {
     a: !!(keys.a || touch.a), j: false /* niente salto */, b: !!(keys.b || touch.b), s: !!(keys.s || touch.s),
   };
-  const quickTap = rt.tap, quickSpin = rt.spin, flick = rt.flick; rt.tap = rt.spin = false; rt.flick = '';
+  const quickTap = rt.tap, quickSpin = rt.spin, flick = rt.flick; rt.tap = rt.spin = false; rt.flick = null;
   const jPress = inp.j && !prev.j, aPress = inp.a && !prev.a, aRel = quickTap || (!inp.a && prev.a), sPress = quickSpin || (inp.s && !prev.s);
   Object.assign(prev, inp);
   if (keys.q) camYaw += dt*2.2; if (keys.e) camYaw -= dt*2.2;
@@ -4185,8 +4183,8 @@ function update(dt){
     if (B.dashCd > 0) B.dashCd -= dt;
     if (flick && B.onGround && !(B.dashCd > 0) && (free || B.state === 'block' || B.state === 'combo')){
       const fx2 = -Math.sin(camYaw), fz2 = -Math.cos(camYaw), rx2 = Math.cos(camYaw), rz2 = -Math.sin(camYaw);
-      if (flick === 'd'){ B.state = 'roll'; B.dashDir = {x:-fx2, z:-fz2}; B.dashCd = .55; play('jump', true, .06, .85); sfx('whoosh', .8); }
-      else { const sg = flick === 'l' ? -1 : 1; B.state = 'dash'; B.dashDir = {x:rx2*sg, z:rz2*sg}; B.dashSide = sg; B.dashCd = .3; play('jump', true, .05, 1.7); sfx('whoosh', 1.25); }
+      const fl = Math.hypot(flick.x, flick.y) || 1, sx = flick.x/fl, sy = flick.y/fl;   // stessa regola del joystick: su = avanti rispetto alla visuale
+      B.state = 'dash'; B.dashDir = {x:rx2*sx - fx2*sy, z:rz2*sx - fz2*sy}; B.dashSide = sx < 0 ? -1 : 1; B.dashCd = .3; play('jump', true, .05, 1.7); sfx('whoosh', 1.25);
       B.stT = 0; B.queued = false; B.win = -1; burst(B.x, B.y + .1, B.z, '#d8c8a8', 9, 2.6, false, .3);
     }
 
@@ -4916,7 +4914,7 @@ function hintFor(){
 /* ---------- schermate ---------- */
 const LESSONS = {
   movement: ['Movimento',
-    'Tocca la metà sinistra per far apparire il joystick. Trascinalo per andare avanti, indietro, a destra o a sinistra. Trascina il dito nella striscia in alto per girare la visuale.',
+    'Tocca la metà sinistra per far apparire il joystick. Trascinalo per andare avanti, indietro, a destra o a sinistra. Striscia veloce e lascia il dito per fare uno scatto in quella direzione, anche in obliquo: durante lo scatto i colpi non ti toccano. Trascina il dito nella striscia in alto per girare la visuale.',
     'Muoviti avanti, indietro, a destra e a sinistra con WASD o le frecce. Trascina con il mouse o usa Q ed E per girare la visuale.'],
   attack: ['Attacco normale',
     'Tocca la metà destra per colpire. Prova un colpo normale sul manichino di paglia.',
