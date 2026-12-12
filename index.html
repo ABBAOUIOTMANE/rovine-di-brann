@@ -787,7 +787,7 @@ function audioInit(){
 const lastS = {};
 const SFX = { jump:['square',260,420,.1,.03], jump2:['triangle',420,820,.14,.04], swing:['sawtooth',500,140,.14,.035], chop:['sawtooth',220,50,.35,.07], clang:['square',1400,700,.12,.05],
   edie:['sawtooth',200,40,.3,.06], hurt:['sawtooth',160,70,.25,.08], die:['sawtooth',220,30,.8,.09], rune:['triangle',520,1560,.6,.07], fade:['sine',700,1900,.7,.035], coin:['square',1320,1980,.09,.03], coins:['triangle',1100,1600,.18,.03], xp:['sine',880,1760,.12,.03], clink:['triangle',1800,1500,.05,.018],
-  boss:['sawtooth',70,40,.9,.09], win:['triangle',440,1760,1.2,.07], hit:['square',180,90,.12,.05], spin:['triangle',300,900,.4,.04], wind:['triangle',900,300,.25,.03], slam:['sawtooth',90,30,.5,.1],
+  splash:['sine',700,90,.55,.09], thud:['sawtooth',110,30,.4,.1], boss:['sawtooth',70,40,.9,.09], win:['triangle',440,1760,1.2,.07], hit:['square',180,90,.12,.05], spin:['triangle',300,900,.4,.04], wind:['triangle',900,300,.25,.03], slam:['sawtooth',90,30,.5,.1],
   cackle:['square',1100,700,.07,.03], gobGrunt:['sawtooth',190,120,.16,.05], squeal:['square',1300,250,.28,.04], dpDie:['sawtooth',260,55,.4,.06],
   roar:['sawtooth',120,48,1.0,.11], roar2:['square',90,40,1.0,.05], whoosh:['triangle',200,900,.35,.05], horn:['triangle',196,262,.9,.08], tell:['sine',520,1180,.55,.1], bell:['triangle',640,320,.7,.09], gobHit:['square',700,350,.08,.03] };
 // voci dei goblin: risatina (D), grugnito (D+), ruggito (Grukk)
@@ -1826,6 +1826,8 @@ function readWoodMap(j){
       for (const n of [i ? k-1 : -1, i < LW-1 ? k+1 : -1, k-LW, k+LW]) if (n >= 0 && n < ter.length && !seen[n] && ter[n] === A && wet(n)){ seen[n] = 1; stack.push(n); } }
     map.ponds.push({y:low - .12, cells});
   }
+  const pondY = new Map(); for (const p of map.ponds) for (const k of p.cells) pondY.set(k, p.y);
+  map.water = (x, z) => { const k = map.cell(x, z); if (k < 0) return LEVEL; if (ter[k] === O) return LEVEL; if (ter[k] !== A){ return map.h(x, z) < LEVEL - .35 ? LEVEL : null; } const p = pondY.get(k); return p === undefined ? LEVEL : p; };
   for (const p of map.ponds){
     const set = new Set(p.cells);
     for (const k of p.cells){ const i = k % LW, b = k/LW|0; if (i % 2 || b % 2) continue;   // nodo del terreno all'angolo della casella
@@ -3857,12 +3859,12 @@ function hurt(d, sx, sz, kind){
   else { B.state = 'hit'; B.stT = 0; play('hit', true, .06, 1.3); }
   return 'hit';
 }
-function killBrann(){ if (B.dead) return; B.dead = true; B.state = 'dead'; B.stT = 0; G.deaths++; sfx('die'); play('dead', true, .1); }
+function killBrann(how){ if (B.dead) return; B.how = how || ''; B.dead = true; B.state = 'dead'; B.stT = 0; G.deaths++; sfx('die'); play('dead', true, .1); }
 function respawn(full){
   const cp = G.cp >= 0 ? RUNES[G.cp] : null;
   const p = G.chapter === 2 ? (G.woodCheckpoint ? WOOD_CLEARING : WOOD_START)
     : cp ? {x:cp.x, y:cp.y, z:cp.z + 2.2} : FOREST_START;
-  Object.assign(B, {x:p.x, y:p.y, z:p.z, vx:0, vy:0, vz:0, dead:false, state:'move', stT:0, inv:1.2, spinCd:0, atkHeld:0, atkUsed:false, idleT:0, jumps:0, airAtk:0, face:Math.PI, safe:{...p}, safeT:0});
+  Object.assign(B, {x:p.x, y:p.y, z:p.z, vx:0, vy:0, vz:0, dead:false, how:'', fallTop:p.y, sliding:false, state:'move', stT:0, inv:1.2, spinCd:0, atkHeld:0, atkUsed:false, idleT:0, jumps:0, airAtk:0, face:Math.PI, safe:{...p}, safeT:0});
   if (full !== false) B.hp = B.maxHp;
   for (const e of ENT) if (e.gk === 'Q' && e.alive) bossReset(e);   // si ricomincia lo scontro da capo
   camYaw = 0; play('idle', false, .1);
@@ -3979,21 +3981,31 @@ function unstick(dt, jm){
 function edgeStop(o, x, z){
   if (o !== B || G.chapter !== 2) return false;
   const g = groundAt(x, z, o.y + .5);
-  if (g === null || g < o.y - .7) return true;
-  if (woodGround && o.onGround && Math.abs(g - o.y) > .02){   // pareti troppo ripide: non si salgono e non si scendono
+  if (g === null) return !(woodGround && woodGround.water(x, z) !== null);   // in acqua si entra (e si affoga); fuori dal mondo no
+  if (woodGround && g > o.y + .02){   // pareti troppo ripide: non si risalgono (in discesa si cade)
     const a = woodGround.ground(x, z), here = woodGround.ground(o.x, o.z), d = Math.hypot(x - o.x, z - o.z);
-    if (a !== null && here !== null && Math.abs(a - g) < .01 && Math.abs(here - o.y) < .05 && d > .001) return Math.abs(a - here)/d > 1.3;
+    if (a !== null && here !== null && Math.abs(a - g) < .01 && d > .001) return (a - Math.max(here, o.y - .05))/d > 1.3;
   }
   return false;
 }
 function moveBody(o, dt, rad){
-  const nx = o.x + o.vx*dt;
+  const ox = o.x, oz = o.z, nx = o.x + o.vx*dt;
   if (!blocked(nx, o.z, o.y, rad) && !edgeStop(o, nx, o.z)) o.x = nx; else o.vx = 0;
   const nz = o.z + o.vz*dt;
   if (!blocked(o.x, nz, o.y, rad) && !edgeStop(o, o.x, nz)) o.z = nz; else o.vz = 0;
-  const g = groundAt(o.x, o.z, o.y);
+  const g = groundAt(o.x, o.z, o.y), moved = Math.hypot(o.x - ox, o.z - oz);
   let ny = o.y + o.vy*dt;
-  if (g !== null && ny <= g && o.vy <= 0){ ny = g; o.vy = 0; o.onGround = true; } else o.onGround = false;
+  if (o === B && g !== null && woodGround && G.chapter === 2 && ny <= g + .45 && (o.onGround || ny <= g)){
+    const e = .35, sx = (woodGround.h(o.x + e, o.z) - woodGround.h(o.x - e, o.z))/(2*e), sz = (woodGround.h(o.x, o.z + e) - woodGround.h(o.x, o.z - e))/(2*e);
+    const sl = Math.hypot(sx, sz), lo = sl > 1.25 ? woodGround.ground(o.x - sx/sl*.6, o.z - sz/sl*.6) : 0;
+    if (sl > 1.25 && woodGround.inZone(o.x, o.z) && Math.abs(g - woodGround.ground(o.x, o.z)) < .01 && (lo === null || lo < g - .35)){   // parete: scivola giù, non ci si ferma
+      o.y = Math.max(ny, g); if (o.vy > 0) o.vy = 0; o.vx -= sx*14*dt; o.vz -= sz*14*dt; o.onGround = false; o.sliding = true; return;
+    }
+  }
+  o.sliding = false;
+  if (g !== null && ny <= g && o.vy <= 0){ ny = g; o.vy = 0; o.onGround = true; }
+  else if (o.onGround && o.vy <= 0 && g !== null && o.y - g < .45 && o.y - g <= moved*1.35 + .03){ ny = g; o.vy = 0; o.onGround = true; }   // in discesa resta attaccato al suolo
+  else o.onGround = false;
   o.y = ny;
 }
 
@@ -4026,8 +4038,9 @@ function update(dt){
 
   B.stT += dt; if (B.inv > 0) B.inv -= dt; if (B.spinCd > 0) B.spinCd -= dt;
   if (B.dead){
-    B.vx *= .9; B.vz *= .9; B.vy -= 30*dt; moveBody(B, dt, .35);
-    if (B.stT > 2.4) respawn();
+    if (B.how === 'drown'){ B.vx *= .92; B.vz *= .92; B.vy = -.9; B.x += B.vx*dt; B.z += B.vz*dt; B.y += B.vy*dt; if (Math.random() < .25) burst(B.x + rnd(-.3,.3), B.waterY + .05, B.z + rnd(-.3,.3), '#dff3ff', 1, 1.2, true, .25); }
+    else if (!B.how){ B.vx *= .9; B.vz *= .9; B.vy -= 30*dt; moveBody(B, dt, .35); }   // caduto o precipitato: resta dov'è
+    if (B.stT > (B.how ? 3 : 2.4)) respawn();
   } else {
     const free = B.state === 'move' || B.state === 'taunt';
     if (inp.a) B.atkHeld += dt;
@@ -4044,7 +4057,7 @@ function update(dt){
 
     // movimento
     const canMove = B.state === 'move' || B.state === 'taunt';
-    const speed = HEROES[HERO].speed, acc = (B.onGround ? 40 : 22)*dt;
+    const speed = HEROES[HERO].speed, acc = (B.onGround ? (jm > .15 ? 30 : 24) : 18)*dt;
     let tx = 0, tz = 0;
     if (canMove){ tx = joyWorld.x*speed*jm/(Math.hypot(joyWorld.x, joyWorld.z) || 1); tz = joyWorld.z*speed*jm/(Math.hypot(joyWorld.x, joyWorld.z) || 1); }
     else if (B.state === 'air'){ tx = jm > .2 ? joyWorld.x*speed*.7 : B.vx; tz = jm > .2 ? joyWorld.z*speed*.7 : B.vz; }
@@ -4066,7 +4079,16 @@ function update(dt){
       if (GATE.open >= 1){ B.state = 'move'; B.stT = 0; }
     } else moveBody(B, dt, .35);
     unstick(dt, jm);
-    if (!wasGround && B.onGround) burst(B.x, B.y + .05, B.z, '#c9b0d6', 6, 2.5, false, .3);
+    if (!wasGround && B.onGround){
+      const drop = (B.fallTop ?? B.y) - B.y;
+      if (drop > 6.5){ G.shake = .6; G.flash = .5; hitStop(.11); buzz([90, 40, 160]); sfx('thud'); B.hp = 0; killBrann('fall'); toast('Brann è caduto da troppo in alto'); }
+      else { burst(B.x, B.y + .05, B.z, '#c9b0d6', drop > 2.5 ? 12 : 6, 2.5, false, .3); if (drop > 2.5){ G.shake = Math.max(G.shake, .18); sfx('thud', 1.4); } }
+    }
+    B.fallTop = B.onGround ? B.y : Math.max(B.fallTop ?? B.y, B.y);
+    // acqua: Brann non sa nuotare
+    if (woodGround && !B.dead){ const w = woodGround.water(B.x, B.z), gg = groundAt(B.x, B.z, B.y + .3);
+      if (w !== null && gg === null && B.y < w + .15){ B.waterY = w; B.y = Math.min(B.y, w); B.vy = 0; B.hp = 0; G.flash = .3; buzz([60, 40, 60]); sfx('splash'); sfx('splash', .6);
+        burst(B.x, w + .1, B.z, '#e8f6ff', 26, 4.5, false, .5); burst(B.x, w + .1, B.z, '#9fd0e6', 12, 2.5, true, .6); killBrann('drown'); toast('Brann non sa nuotare'); } }
     if (B.onGround && B.state !== 'hit' && !blocked(B.x, B.z, B.y, .35) && Math.abs(G.time - (B.safeT || 0)) > .3){ B.safe = {x:B.x, y:B.y, z:B.z}; B.safeT = G.time; }
     if (G.chapter === 2 && !G.woodCheckpoint && B.onGround && (woodGround ? woodGround.has('salvataggio') && Math.hypot(B.x - WOOD_CLEARING.x, B.z - WOOD_CLEARING.z) < 4.5 && Math.abs(B.y - WOOD_CLEARING.y) < 1.5 : Math.abs(B.y - WOOD_CLEARING.y) < .25 && B.z <= -34)){
       G.woodCheckpoint = true;
@@ -4081,8 +4103,8 @@ function update(dt){
       else {
         B.airAnim = false;
         const sp = Math.hypot(B.vx, B.vz);
-        if (sp > .7){ play(sp < 2.6 && actions.walk ? 'walk' : 'run', false, .15, clamp(sp/5.4, .7, 1.25)); B.idleT = 0; }
-        else { play('idle', false, .2); B.idleT += dt; if (B.idleT > 8){ B.idleT = 0; B.state = 'taunt'; play('taunt', true, .25); } }
+        if (sp > .7){ const w = actions.walk && (curAct === actions.walk ? sp < 3 : sp < 2.4); play(w ? 'walk' : 'run', false, .28, w ? clamp(sp/2.2, .75, 1.3) : clamp(sp/5.4, .75, 1.2)); B.idleT = 0; }
+        else { play('idle', false, .3); B.idleT += dt; if (B.idleT > 8){ B.idleT = 0; B.state = 'taunt'; play('taunt', true, .25); } }
       }
     }
     if (B.state === 'taunt' && prog() >= .98) B.state = 'move';
@@ -4137,11 +4159,7 @@ function update(dt){
       if (chg){ const k = B.state === 'chop' ? 1 + B.stT*1.5 : Math.min(1, B.atkHeld/.32); CHG.scale.setScalar(.5 + k*.7); CHG.material.opacity = .55 + .35*Math.sin(G.time*28);
         if (Math.random() < .35) burst(B.x + rnd(-.3,.3), B.y + 2.2, B.z + rnd(-.3,.3), '#ffd27a', 1, .8, true, .2); } }
     // caduta nel burrone: perde vita e riparte dall'ultimo punto sicuro
-    if (B.y < (woodGround ? B.safe.y - 8 : -9)){
-      B.hp -= 20; G.flash = .4; sfx('hurt');
-      if (B.hp <= 0){ B.hp = 0; killBrann(); }
-      else { Object.assign(B, {x:B.safe.x, y:B.safe.y + .1, z:B.safe.z, vx:0, vy:0, vz:0, inv:1.2, state:'move'}); toast('Attento al vuoto'); }
-    }
+    if (!B.dead && B.y < (woodGround ? B.safe.y - 8 : -9)){ B.hp = 0; G.flash = .4; G.shake = .4; sfx('thud'); killBrann('void'); toast('Brann è precipitato'); }
     // rune
     if (G.chapter === 2) for (const w of WSTONES) updateGermoglio(w, Math.hypot(B.x - w.x, B.z - w.z), Math.abs(B.y - w.y));
     if (G.chapter === 1) for (let i=0;i<RUNES.length;i++){
@@ -4630,7 +4648,9 @@ function render(dt){
   if (mixer) mixer.update(dt);
   pl.position.set(B.x, B.y, B.z);
   if (model){
-    pl.rotation.y += angDiff(B.face, pl.rotation.y)*Math.min(1, dt*14);
+    const turn = angDiff(B.face, pl.rotation.y), spd = Math.hypot(B.vx, B.vz);
+    pl.rotation.y += turn*Math.min(1, dt*(B.state === 'move' ? 10 : 16));
+    pl.rotation.z += (clamp(-turn*spd*.045, -.16, .16)*(B.onGround ? 1 : .3) - pl.rotation.z)*Math.min(1, dt*8);   // si piega nelle curve
     model.visible = G.state === 'gateReveal' || !(B.inv > 0 && !B.dead && Math.floor(G.time*16)%2);
   }
   const gTop = groundAt(B.x, B.z, B.y + .1); blob.visible = gTop !== null; if (gTop !== null){ blob.position.set(B.x, gTop + .03, B.z); blob.material.opacity = .35*clamp(1 - (B.y - gTop)/4, .2, 1); }
