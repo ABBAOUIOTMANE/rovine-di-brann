@@ -61,9 +61,9 @@ body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-c
 .ehp{position:absolute;left:0;top:0;width:46px;height:6px;border-radius:3px;background:rgba(0,0,0,.65);box-shadow:0 0 0 1px rgba(0,0,0,.85);overflow:hidden;display:none}
 .ehp i{display:block;height:100%;width:100%;background:#d8434b}
 #hint{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 112px);width:min(420px,calc(100% - 32px));text-align:center;font-size:14px;line-height:1.4;color:var(--gold);text-shadow:0 2px 0 #000,0 0 8px #000;transition:opacity .3s;pointer-events:none}
-#cambtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);right:calc(env(safe-area-inset-right,0px) + 130px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:22px;cursor:pointer}
-#pausebtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 130px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
-#mini{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:114px;height:114px;border-radius:50%;box-sizing:border-box;background:rgba(30,18,40,.92);border:2px solid #b5823c;box-shadow:0 3px 10px rgba(0,0,0,.45);pointer-events:none}
+#cambtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 60px);right:calc(env(safe-area-inset-right,0px) + 10px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:22px;cursor:pointer}
+#pausebtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 10px);width:44px;height:44px;border-radius:12px;border:0;background:rgba(30,18,40,.75);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+#mini{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:114px;height:114px;border-radius:50%;box-sizing:border-box;background:rgba(30,18,40,.92);border:2px solid #b5823c;box-shadow:0 3px 10px rgba(0,0,0,.45);pointer-events:none}
 #mini[hidden]{display:none}
 #mini canvas{position:absolute;left:13px;top:13px;width:84px;height:84px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(181,130,60,.75)}
 #mini b{position:absolute;width:13px;height:13px;font:700 11px/13px Rubik,sans-serif;text-align:center;color:var(--ink);text-shadow:0 1px 2px #000}
@@ -279,6 +279,120 @@ h2{font-family:var(--title);font-weight:900;font-size:30px;margin:0;color:var(--
   text-align:center;min-width:132px;padding:4px 10px 5px;border-radius:8px;background:#1f1426dd;color:var(--gold);font-size:12px;pointer-events:none}
 #training progress{display:block;width:100%;height:4px;margin-top:3px;accent-color:var(--gold)}
 @media (orientation:landscape) and (max-height:520px){#training:not([hidden]) ~ #hint{top:calc(env(safe-area-inset-top,0px) + 42px);width:min(380px,calc(100% - 420px))}}
+
+/* ===== schermo di gioco e menu di pausa (idea presa da Zelda TOTK, stile nostro) ===== */
+#hud .name,#hpbar,#hud .meta{display:none}
+#cuori{display:flex;gap:2px;flex-wrap:wrap;max-width:200px}
+#cuori svg{width:20px;height:18px;filter:drop-shadow(0 1px 1px #000)}
+#potereAtt{display:flex;align-items:center;gap:6px}
+#potereAtt .ico{position:relative;width:30px;height:30px;border-radius:50%;background:rgba(10,6,14,.55);box-shadow:inset 0 0 0 2px var(--gold);display:grid;place-items:center}
+#potereAtt .ico svg{width:19px;height:19px}
+#potereAtt .ico i{position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(10,6,14,.75) var(--cd,0%),transparent 0)}
+#potereAtt span{font:700 11px var(--title);color:var(--gold);letter-spacing:.05em}
+#potereAtt.pop .ico{animation:hudPop .35s}
+@keyframes hudPop{40%{transform:scale(1.35)}}
+.hudBtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);width:44px;height:44px;border-radius:50%;border:0;background:rgba(30,18,40,.7);box-shadow:inset 0 0 0 2px rgba(246,231,200,.4);display:grid;place-items:center;padding:0;cursor:pointer;color:var(--ink)}
+.hudBtn img{width:32px;height:32px;object-fit:contain}
+.hudBtn svg{width:22px;height:22px}
+.hudBtn small{position:absolute;bottom:-14px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;text-shadow:0 1px 2px #000;pointer-events:none}
+#armaBtn{right:calc(env(safe-area-inset-right,0px) + 114px)}
+#potereBtn{right:calc(env(safe-area-inset-right,0px) + 62px)}
+#qkVelo{position:absolute;inset:0;background:radial-gradient(transparent 30%,rgba(5,3,8,.6));z-index:6}
+#qkBarra{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 10px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:7;text-shadow:0 1px 2px #000}
+#qkBarra .fila{display:flex;gap:6px;padding:6px;border-radius:14px;background:rgba(12,7,18,.78);box-shadow:inset 0 0 0 1px rgba(242,182,90,.32)}
+.qkC{width:58px;height:58px;border-radius:10px;border:0;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(246,231,200,.18);position:relative;padding:0;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.qkC img{width:46px;height:46px;object-fit:contain}
+.qkC i{position:absolute;right:4px;bottom:1px;font:700 11px var(--body);font-style:normal}
+.qkC.on{box-shadow:inset 0 0 0 2px var(--gold),0 0 12px rgba(242,182,90,.45)}
+#qkBarra h4{margin:0;font:900 14px var(--title);color:var(--ink)}
+#qkBarra p{margin:0;font-size:10px;color:var(--muted)}
+#qkRuota{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(rgba(5,3,8,.25),rgba(5,3,8,.75));z-index:7}
+#qkCerchio{position:relative;width:250px;height:250px;border-radius:50%;background:radial-gradient(transparent 40%,rgba(14,8,20,.75) 41%,rgba(14,8,20,.75) 70%,transparent 71%)}
+.qkP{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;border:0;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 2px rgba(246,231,200,.25);display:grid;place-items:center;padding:0;cursor:pointer}
+.qkP svg{width:28px;height:28px}
+.qkP.on{background:rgba(242,182,90,.25);box-shadow:inset 0 0 0 2px var(--gold),0 0 14px rgba(242,182,90,.5)}
+.qkP.chiuso{opacity:.45}
+#qkCentro{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:112px;pointer-events:none}
+#qkCentro h4{margin:0;font:900 14px var(--title);color:var(--gold)}
+#qkCentro p{margin:3px 0 0;font-size:10px;color:var(--muted);line-height:1.3}
+/* menu di pausa a pagine */
+#pause{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:0 calc(env(safe-area-inset-right,0px) + 12px) 0 calc(env(safe-area-inset-left,0px) + 12px);
+  background:rgba(10,6,14,.9);overflow:hidden}
+#pause.inv{background:linear-gradient(90deg,rgba(10,6,14,.94) 0 43%,rgba(10,6,14,.25) 55%,rgba(10,6,14,.25) 62%,rgba(10,6,14,.92) 72%)}
+#pause[hidden]{display:none}
+#pmTesta{height:40px;display:flex;align-items:center;gap:2px;border-bottom:1px solid rgba(242,182,90,.32);flex:none;padding-top:env(safe-area-inset-top,0px)}
+.pmPg{border:0;background:none;padding:8px 9px 6px;font:900 13px var(--title);letter-spacing:.05em;color:var(--muted);border-bottom:2px solid transparent;cursor:pointer}
+.pmPg.on{color:var(--gold);border-bottom-color:var(--gold)}
+#pmTesta .sp{flex:1}
+#pmMonete{font-size:12px;margin-right:6px}
+#pmChiudi{border:0;background:none;font-size:20px;padding:4px 6px;color:var(--ink);cursor:pointer}
+#pmCorpo{flex:1;position:relative;min-height:0}
+.pmPag{position:absolute;inset:0;display:flex;gap:12px;padding:8px 0 calc(env(safe-area-inset-bottom,0px) + 8px)}
+.pmPag[hidden]{display:none}
+#pmSx{width:296px;display:flex;flex-direction:column;gap:6px;flex:none}
+#pmSotto{display:flex;gap:4px;align-items:center}
+.pmSt{width:34px;height:30px;border:0;border-radius:8px;background:rgba(255,255,255,.04);display:grid;place-items:center;padding:0;cursor:pointer}
+.pmSt svg{width:18px;height:18px;opacity:.65}
+.pmSt.on{background:rgba(242,182,90,.18);box-shadow:inset 0 0 0 1px var(--gold)}
+.pmSt.on svg{opacity:1}
+#pmSottoNome{margin-left:6px;font:900 13px var(--title);color:var(--gold)}
+.pmGr{display:grid;grid-template-columns:repeat(4,68px);gap:6px;align-content:start}
+.pmCel{width:68px;height:68px;border-radius:10px;border:0;padding:0;position:relative;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 1px rgba(246,231,200,.12);display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.pmCel img{width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
+.pmCel i{position:absolute;left:5px;bottom:2px;font:700 12px var(--body);font-style:normal;color:#fff;text-shadow:0 1px 2px #000}
+.pmCel.sel{box-shadow:inset 0 0 0 2px var(--c,var(--gold)),0 0 14px rgba(242,182,90,.35)}
+.pmCel.eq::after{content:"";position:absolute;right:4px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px rgba(0,0,0,.5)}
+.pmCel .manca{font-size:9px;color:var(--muted);line-height:1.2;border:1px dashed rgba(246,231,200,.25);border-radius:6px;width:50px;height:46px;display:grid;place-items:center}
+.pmCel.vuota{cursor:default;opacity:.6}
+.pmCel.unk{font:900 22px var(--title);color:var(--muted)}
+#pmCe{flex:1;position:relative;min-width:0;touch-action:none}
+#pmEroe{position:absolute;left:0;right:0;top:2px;text-align:center;font:900 15px var(--title);color:var(--gold);text-shadow:0 2px 0 #000;pointer-events:none}
+#pmGira{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:10px;color:var(--muted);text-shadow:0 1px 2px #000;pointer-events:none}
+#pmDx{width:216px;flex:none;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+#pmStat{display:flex;gap:10px;justify-content:flex-end;padding-top:4px}
+#pmStat div{display:flex;align-items:center;gap:5px;font:700 18px var(--body);text-shadow:0 1px 2px #000}
+#pmStat svg{width:18px;height:18px}
+.pmScheda{background:rgba(18,11,24,.86);border-radius:12px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(242,182,90,.32);border-left:3px solid var(--c,var(--gold))}
+.pmScheda h3{margin:0;font:900 16px var(--title);color:var(--c,var(--gold))}
+.pmScheda .tipo{font-size:10px;color:var(--muted);margin-top:2px}
+.pmScheda .val{display:flex;gap:8px;margin-top:6px;font-size:12px}
+.pmScheda .val b{color:var(--gold)}
+.pmScheda p{margin:6px 0 0;font-size:12px;line-height:1.4}
+#pmAzioni{position:absolute;z-index:5;display:flex;flex-direction:column;gap:3px;padding:5px;border-radius:10px;background:rgba(14,8,20,.96);box-shadow:0 0 0 1px var(--gold),0 6px 18px rgba(0,0,0,.6);min-width:110px}
+#pmAzioni[hidden]{display:none}
+#pmAzioni button{border:0;background:none;text-align:left;padding:7px 10px;border-radius:7px;font-size:13px;color:var(--ink);cursor:pointer}
+#pmAzioni button:first-child{background:rgba(242,182,90,.18);color:var(--gold)}
+.pmLista{width:296px;flex:none;overflow-y:auto;padding-right:4px}
+.pmLista h5{margin:6px 0 4px;font:900 11px var(--title);letter-spacing:.12em;color:var(--muted)}
+.pmVoce{display:flex;align-items:center;gap:8px;width:100%;border:0;background:rgba(255,255,255,.035);border-radius:8px;padding:7px 9px;margin-bottom:4px;text-align:left;font-size:12px;color:var(--ink);cursor:pointer}
+.pmVoce.on{box-shadow:inset 0 0 0 2px var(--gold);background:rgba(242,182,90,.1)}
+.pmVoce em{margin-left:auto;font-size:10px;font-style:normal;color:var(--muted)}
+.pmVoce.fatta{color:var(--muted)}
+.pmVoce.fatta em{color:#8fd18a}
+.pmDett{flex:1;background:rgba(18,11,24,.86);border-radius:12px;box-shadow:inset 0 0 0 1px rgba(242,182,90,.32);padding:12px 14px;display:flex;gap:12px;min-width:0;overflow-y:auto}
+.pmDett img{width:110px;height:110px;border-radius:10px;object-fit:cover;flex:none;box-shadow:0 0 0 1px rgba(242,182,90,.32);background:#2a1d33}
+.pmDett h3{margin:0;font:900 17px var(--title);color:var(--gold)}
+.pmDett .dove{font-size:11px;color:var(--muted);margin-top:3px}
+.pmDett p{font-size:12.5px;line-height:1.45;margin:8px 0 0}
+.pmBadge{display:inline-block;margin-top:8px;font-size:10px;padding:3px 8px;border-radius:20px;background:rgba(242,182,90,.18);color:var(--gold)}
+.pmBadge.ok{background:rgba(120,200,110,.18);color:#8fd18a}
+.pmLascia{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.pmLascia span{display:flex;align-items:center;gap:4px;font-size:11px;padding:2px 8px 2px 2px;border-radius:20px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--c)}
+.pmLascia img{width:24px;height:24px;object-fit:contain}
+#pmMappa{flex:1;position:relative;overflow:hidden;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(242,182,90,.32);touch-action:none;background:#1b1226}
+#pmMappa canvas{position:absolute;inset:0;width:100%;height:100%}
+#pmZoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+#pmZoom button{width:34px;height:34px;border-radius:50%;border:0;background:rgba(14,8,20,.85);box-shadow:inset 0 0 0 1px var(--gold);font:700 18px var(--body);color:var(--ink);cursor:pointer}
+#pmLegenda{position:absolute;left:10px;top:10px;background:rgba(14,8,20,.85);border-radius:10px;padding:7px 10px;font-size:11px;line-height:1.6;box-shadow:inset 0 0 0 1px rgba(242,182,90,.32);pointer-events:none}
+#pmLegenda b{font:900 12px var(--title);color:var(--gold)}
+#pmOpz{flex:1;display:flex;justify-content:center;align-items:center}
+#pmOpz .panel{gap:8px}
+#pmOpz .btn{min-height:42px;padding:9px 16px;font-size:17px}
+#pmOpz .btn.ghost{font-size:14px}
+.pmBest .pmCel img{width:64px;height:64px;border-radius:8px;object-fit:cover;filter:none}
+.pmBest .pmCel span{position:absolute;left:3px;top:2px;font-size:9px;color:#fff;text-shadow:0 1px 2px #000}
+body.qk #hint,body.qk #training,body.qk #bossbar{visibility:hidden}
+.hudBtn[hidden],#potereAtt[hidden],#qkVelo[hidden],#qkBarra[hidden],#qkRuota[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -292,6 +406,8 @@ h2{font-family:var(--title);font-weight:900;font-size:30px;margin:0;color:var(--
   <div id="hud" hidden>
     <div class="name" id="heroName">BRANN</div>
     <div id="hpbar"><div id="hpfill"></div></div>
+    <div id="cuori" aria-label="Vita"></div>
+    <div id="potereAtt" hidden><div class="ico"></div><span></span></div>
     <div id="lvlrow"><span id="lvl">Liv. 0</span><div id="xpbar"><div id="xpfill"></div></div><span id="coins">🪙 0</span></div>
     <div id="runes" aria-label="Runa accesa"><i></i></div>
     <div class="meta" id="meta"></div>
@@ -314,6 +430,11 @@ h2{font-family:var(--title);font-weight:900;font-size:30px;margin:0;color:var(--
   </div>
   <div id="mini" aria-label="Mappa: nord in alto" hidden><canvas width="252" height="252"></canvas><b>N</b><b>E</b><b>S</b><b>O</b></div>
   <button id="pausebtn" aria-label="Pausa" hidden>II</button>
+  <button class="hudBtn" id="armaBtn" aria-label="Cambia arma" hidden><img alt=""><small>Arma</small></button>
+  <button class="hudBtn" id="potereBtn" aria-label="Scegli il potere" hidden></button>
+  <div id="qkVelo" hidden></div>
+  <div id="qkBarra" hidden><div class="fila"></div><h4></h4><p>Il tempo rallenta mentre scegli</p></div>
+  <div id="qkRuota" hidden><div id="qkCerchio"><div id="qkCentro"><h4></h4><p></p></div></div></div>
   <button id="cambtn" aria-label="Visuale alle spalle" hidden>&#x21BB;</button>
   <div id="pad" hidden>
     <div id="stickHint">trascina<br>per muoverti</div>
@@ -344,14 +465,34 @@ h2{font-family:var(--title);font-weight:900;font-size:30px;margin:0;color:var(--
     <p class="small" id="ctrl" hidden></p>
   </div>
   <div class="ov" id="pause" hidden>
-    <div class="panel">
-      <h2>Pausa</h2>
-      <button class="btn" id="resume">Riprendi</button>
-      <button class="btn ghost" id="audioBtn">Audio: acceso</button>
-      <button class="btn ghost" id="bookPause" hidden>📖 Libro degli Antenati</button>
-      <button class="btn ghost" id="axeBtn" hidden>Ascia: di Brann</button>
-      <button class="btn ghost" id="skipTrainingPause" hidden>Salta l’addestramento</button>
-      <button class="btn ghost" id="restart">Ricomincia da capo</button>
+    <div id="pmTesta">
+      <button class="pmPg" data-p="diario">Diario</button>
+      <button class="pmPg" data-p="mappa">Mappa</button>
+      <button class="pmPg" data-p="inv">Inventario</button>
+      <button class="pmPg" data-p="best">Bestiario</button>
+      <button class="pmPg" data-p="opz">Opzioni</button>
+      <div class="sp"></div>
+      <div id="pmMonete"></div>
+      <button id="pmChiudi" aria-label="Torna al gioco">✕</button>
+    </div>
+    <div id="pmCorpo">
+      <div class="pmPag" id="pm-inv">
+        <div id="pmSx"><div id="pmSotto"></div><div class="pmGr" id="pmGriglia"></div></div>
+        <div id="pmCe"><div id="pmEroe"></div><div id="pmGira">trascina per girarlo</div></div>
+        <div id="pmDx"><div id="pmStat"></div><div class="pmScheda" id="pmScheda"></div></div>
+        <div id="pmAzioni" hidden></div>
+      </div>
+      <div class="pmPag" id="pm-diario" hidden><div class="pmLista" id="pmLDiario"></div><div class="pmDett" id="pmDDiario"></div></div>
+      <div class="pmPag" id="pm-mappa" hidden><div id="pmMappa"><canvas></canvas><div id="pmLegenda"></div><div id="pmZoom"><button id="pmZPiu" aria-label="Avvicina">+</button><button id="pmZMeno" aria-label="Allontana">−</button></div></div></div>
+      <div class="pmPag" id="pm-best" hidden><div class="pmGr pmBest" id="pmGBest"></div><div class="pmDett" id="pmDBest"></div></div>
+      <div class="pmPag" id="pm-opz" hidden><div id="pmOpz"><div class="panel">
+        <button class="btn" id="resume">Riprendi</button>
+        <button class="btn ghost" id="audioBtn">Audio: acceso</button>
+        <button class="btn ghost" id="bookPause" hidden>📖 Libro degli Antenati</button>
+        <button class="btn ghost" id="axeBtn" hidden>Ascia: di Brann</button>
+        <button class="btn ghost" id="skipTrainingPause" hidden>Salta l’addestramento</button>
+        <button class="btn ghost" id="restart">Ricomincia da capo</button>
+      </div></div></div>
     </div>
   </div>
   <div class="ov" id="chestOv" hidden>
@@ -2441,6 +2582,7 @@ function giveReward(e){
   const c = r.c + Math.floor(Math.random()*(r.c*.5 + 1));
   e.loot = {c, xp:r.xp};   // escono quando il corpo si dissolve (vedi CORPSES)
   bookNote('kill', e.gk);
+  if (BOTTINO[e.gk]) setTimeout(() => prendiMat(BOTTINO[e.gk]), 900);
   // il boss lascia il forziere col Libro degli Antenati (l'Ascia del Boscaiolo resta in ITEMS per un forziere futuro)
   if (e.gk === 'C'){ e.loot.chest = 'libro'; bookNote('done', 'grukk'); bookNote('lore', 'grukk'); }
 }
@@ -3842,7 +3984,7 @@ function update(dt){
     if (free && inp.a && !B.atkUsed && B.atkHeld > .32 && B.onGround){ B.atkUsed = true; startAttack('chop'); }
     if (quickTap) B.atkUsed = false;
     if (aRel && !B.atkUsed && (free || B.state === 'combo')){ B.atkUsed = true; if (free) startAttack(B.onGround ? 'combo' : 'air'); else B.queued = true; }
-    if (sPress && free && B.spinCd <= 0 && B.onGround) startAttack('spin');
+    if (sPress && free && B.spinCd <= 0 && B.onGround){ if (HERO === 'brann' && PROG.potere === 'carica'){ startAttack('chop'); B.spinCd = 5; } else startAttack('spin'); }
     if (inp.b && free && B.onGround){ B.state = 'block'; B.stT = 0; play('block', true, .08, 1.6); }
     if (B.state === 'block' && !inp.b) B.state = 'move';
     if (B.state === 'block' && jPress && B.stT < .25){ startAttack('bash'); sfx('clang'); }
@@ -4450,6 +4592,11 @@ function render(dt){
     camPos.set(HOME.x + Math.sin(menuT*.13)*1.3, 2.4 + Math.sin(menuT*.09)*.15, HOME.z + 11.5 - Math.sin(menuT*.07)*.5);
     camLook.set(HOME.x + Math.sin(menuT*.13)*.5, 3.3, HOME.z - 3);
     sunLight.position.set(HOME.x + 14, 24, HOME.z + 16); sunLight.target.position.set(HOME.x, 0, HOME.z - 2);
+  } else if (G.state === 'pause' && PM.cam){
+    // inventario: la telecamera si mette davanti all'eroe, che si può girare col dito
+    const a = pl.rotation.y + PM.yaw, d = 3.4;
+    camPos.set(B.x + Math.sin(a)*d, B.y + 1.15, B.z + Math.cos(a)*d);
+    camLook.set(B.x - Math.cos(a)*.15, B.y + .8, B.z + Math.sin(a)*.15);
   } else if (G.state !== 'gateReveal'){
     // la visuale si rimette piano alle spalle quando corri
     const behind = Math.atan2(-Math.sin(B.face), -Math.cos(B.face));
@@ -4486,7 +4633,7 @@ function render(dt){
   if (G.flash > 0) G.flash -= dt;
   $('#flash').style.opacity = Math.max(0, G.flash)*.9;
   if (G.state === 'play' || G.state === 'pause'){
-    $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%';
+    $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%'; cuori(); potereCd();
     $('#lvlrow').hidden = HERO !== 'brann'; $('#lvl').textContent = 'Liv. ' + PROG.lvl; $('#xpfill').style.width = (PROG.xp/xpNeed(PROG.lvl)*100) + '%'; $('#coins').textContent = '🪙 ' + PROG.coins;
     const m = Math.floor(G.time/60), s = Math.floor(G.time%60);
     $('#meta').textContent = `${m}:${String(s).padStart(2,'0')} · cadute ${G.deaths}`;
@@ -4678,7 +4825,7 @@ $('#bookTabs').addEventListener('click', e => { const t = e.target.closest('butt
 $('#bookClose').addEventListener('click', closeBook);
 $('#bookHome').addEventListener('click', () => openBook('menu'));
 $('#bookPause').addEventListener('click', () => openBook('pause'));
-function pauseExtras(){ $('#axeBtn').hidden = HERO !== 'brann' || PROG.axes.length < 2; $('#axeBtn').textContent = 'Ascia: ' + AXES[PROG.axe].name; $('#bookPause').hidden = !PROG.book; $('#skipTrainingPause').hidden = !trainingActive(); }
+function pauseExtras(){ $('#axeBtn').hidden = true; pmApri(); $('#axeBtn').textContent = 'Ascia: ' + AXES[PROG.axe].name; $('#bookPause').hidden = !PROG.book; $('#skipTrainingPause').hidden = !trainingActive(); }
 function show(name){
   for (const k in OV) OV[k].hidden = k !== name;
   if (name === 'menu') homeHud();
@@ -4686,7 +4833,7 @@ function show(name){
   const playing = name === null;
   $('#runes').hidden = G.chapter === 2;
   $('#restart').textContent = G.chapter === 2 ? 'Ricomincia il livello' : 'Ricomincia da capo';
-  $('#pausebtn').hidden = !playing; $('#cambtn').hidden = !playing; $('#mini').hidden = !playing; $('#hud').hidden = !playing && name !== 'pause'; $('#hint').hidden = !playing;
+  $('#pausebtn').hidden = !playing; $('#cambtn').hidden = !playing; $('#mini').hidden = !playing; $('#hud').hidden = !playing; hudBtns(playing); if (!playing) qkChiudi(); $('#hint').hidden = !playing;
   $('#pad').hidden = !playing || !touchUI; if (!playing){ $('#openBtn').hidden = true; resetTouch(); } if (!playing) $('#bossbar').hidden = true;
 }
 // a schermo intero e bloccato in orizzontale dove il telefono lo permette (Android); su iPhone basta girarlo
@@ -4740,6 +4887,255 @@ $('#axeBtn').addEventListener('click', () => { const i = PROG.axes.indexOf(PROG.
 $('#audioBtn').addEventListener('click', () => setMuted(!muted));
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
 
+/* ===== schermo di gioco e menu di pausa (idea presa da Zelda TOTK, stile nostro) ===== */
+const IC = {
+  giro:'<svg viewBox="0 0 24 24" fill="none" stroke="#f2b65a" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17 2v4.5h-4.5"/></svg>',
+  carica:'<svg viewBox="0 0 24 24"><path d="M13 2 5 13h6l-1 9 8-11h-6z" fill="#f2b65a" stroke="#5a3410" stroke-width="1"/></svg>',
+  chiuso:'<svg viewBox="0 0 24 24" fill="none" stroke="#cdb8d6" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  armi:'<svg viewBox="0 0 24 24" fill="none" stroke="#f6e7c8" stroke-width="2" stroke-linecap="round"><path d="M14 4c4 0 6 2 6 6l-4-1-1-4"/><path d="M15 9 4 20"/></svg>',
+  scudi:'<svg viewBox="0 0 24 24" fill="none" stroke="#f6e7c8" stroke-width="2"><path d="M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6z"/></svg>',
+  vestiti:'<svg viewBox="0 0 24 24" fill="none" stroke="#f6e7c8" stroke-width="2" stroke-linejoin="round"><path d="M8 3 3 6l2 5 3-1v11h8V10l3 1 2-5-5-3c-1 2-2 3-4 3S9 5 8 3z"/></svg>',
+  materiali:'<svg viewBox="0 0 24 24" fill="none" stroke="#f6e7c8" stroke-width="2" stroke-linecap="round"><path d="M5 19c0-9 6-14 15-14-1 9-5 15-14 15"/><path d="M5 19 13 11"/></svg>',
+  chiave:'<svg viewBox="0 0 24 24" fill="none" stroke="#f6e7c8" stroke-width="2"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
+  att:'<svg viewBox="0 0 24 24" fill="none" stroke="#f2b65a" stroke-width="2.2" stroke-linecap="round"><path d="M14 4c4 0 6 2 6 6l-4-1-1-4"/><path d="M15 9 4 20"/></svg>',
+  cuore:'<svg viewBox="0 0 20 18"><path d="M10 17 2 9C-1 6 1 1 5 1c2 0 4 1.5 5 3 1-1.5 3-3 5-3 4 0 6 5 3 8z" fill="#e0454e"/></svg>',
+};
+// pezzi di rana: colore naturale del materiale (oro/argento/bronzo/rame restano per le cose importanti)
+const MATS = {
+  'coscia':     {n:'Coscia di rana', c:'#f0b8b0', chi:'Cavaliere Rana · Rospo con la mazza', d:'Carne soda e muscolosa delle rane più grosse.'},
+  'pelle-rana': {n:'Pelle di rana', c:'#6fd36a', chi:'Cavaliere Rana', d:'Liscia, verde e umida al tatto.'},
+  'pelle-rospo':{n:'Pelle di rospo', c:'#9a7048', chi:'Rospo con la mazza', d:'Spessa e piena di verruche, color fango.'},
+  'lingua':     {n:'Lingua di rana', c:'#ff6fae', chi:'Rana veloce · Sciamana', d:'Lunga e appiccicosa: acchiappa tutto quello che tocca.'},
+  'veleno':     {n:'Veleno di rana', c:'#3fa8ff', chi:'Rana veloce', d:'Blu vivo come la sua pelle. Maneggiare con cura.'},
+  'grasso':     {n:'Grasso di rana', c:'#f3ead2', chi:'Sciamana', d:'Bianco crema, quasi trasparente. Morbido e untuoso.'},
+};
+const BOTTINO = {R:['coscia', 'pelle-rana']};
+PROG.mats = PROG.mats || {}; PROG.potere = PROG.potere || 'giro';
+function prendiMat(l){
+  if (HERO !== 'brann') return;
+  for (const k of l) PROG.mats[k] = (PROG.mats[k] || 0) + 1;
+  saveProg(); toast('Hai preso: ' + l.map(k => MATS[k].n).join(' e ')); sfx('coin', 1.3);
+}
+const AX_IMG = {base:'tex/ascia-brann.png', boscaiolo:'tex/ascia-comune.png', grukk:null};
+const AX_INFO = {base:['Ascia a due lame', 'L’ascia del clan, forgiata nelle rupi dei padri. Pesante, ma ogni colpo conta.'],
+  boscaiolo:['Ascia a una mano', 'Ferro grezzo e manico di frassino. Non è magica, ma non tradisce mai.'],
+  grukk:['Ascia goblin', 'Strappata al capitano goblin. Colpisce più forte, ma è sbilanciata.']};
+const axAtt = id => Math.round(10*(AXES[id] ? AXES[id].mul : 1));
+
+// ---- 1: cuori (un cuore = 20 di vita, a quarti) ----
+let cuoriK = '';
+function cuori(){
+  const per = 20, n = Math.ceil(B.maxHp/per), hp = Math.max(0, B.hp), k = n + ':' + Math.round(hp/per*4);
+  if (k === cuoriK) return; cuoriK = k;
+  let h = '';
+  for (let i = 0; i < n; i++){
+    const f = clamp(Math.round((hp - i*per)/per*4)/4, 0, 1);
+    h += '<svg viewBox="0 0 20 18"><defs><clipPath id="cuC' + i + '"><rect width="' + 20*f + '" height="18"/></clipPath></defs>' +
+      '<path d="M10 17 2 9C-1 6 1 1 5 1c2 0 4 1.5 5 3 1-1.5 3-3 5-3 4 0 6 5 3 8z" fill="#2a1418" stroke="#000" stroke-width="1"/>' +
+      '<path clip-path="url(#cuC' + i + ')" d="M10 17 2 9C-1 6 1 1 5 1c2 0 4 1.5 5 3 1-1.5 3-3 5-3 4 0 6 5 3 8z" fill="#e0454e"/>' +
+      (f > 0 ? '<path d="M5 4c-1.5 0-2.5 1.2-2.4 2.6" stroke="#ffb3b6" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".8"/>' : '') + '</svg>';
+  }
+  $('#cuori').innerHTML = h;
+}
+
+// ---- 2 e 4: potere scelto (scorri in su) e ruota dei poteri ----
+const POTERI = [
+  {k:'giro', n:'Giro', d:'Scorri in su: Brann ruota con l’ascia e colpisce tutto intorno.', ic:IC.giro},
+  {k:'carica', n:'Colpo caricato', d:'Scorri in su: parte subito il colpo caricato, che sfonda gli scudi.', ic:IC.carica},
+  {k:'x1', n:'Da scoprire', d:'Un potere nascosto nelle rovine.', ic:IC.chiuso, chiuso:1},
+  {k:'x2', n:'Da scoprire', d:'Un potere nascosto nel bosco.', ic:IC.chiuso, chiuso:1},
+  {k:'x3', n:'Da scoprire', d:'Gli antenati ne custodiscono ancora uno.', ic:IC.chiuso, chiuso:1},
+  {k:'x4', n:'Da scoprire', d:'Gli antenati ne custodiscono ancora uno.', ic:IC.chiuso, chiuso:1},
+];
+function potereShow(pop){
+  const p = POTERI.find(x => x.k === PROG.potere) || POTERI[0];
+  $('#potereAtt .ico').innerHTML = p.ic + '<i></i>'; $('#potereAtt span').textContent = p.n;
+  $('#potereBtn').innerHTML = p.ic + '<small>Potere</small>';
+  if (pop){ const e = $('#potereAtt'); e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
+}
+let cdK = -1;
+function potereCd(){ const v = Math.round(Math.max(0, B.spinCd)/5*40); if (v === cdK) return; cdK = v; const e = $('#potereAtt .ico i'); if (e) e.style.setProperty('--cd', v*2.5 + '%'); }
+function hudBtns(playing){
+  const br = HERO === 'brann';
+  $('#armaBtn').hidden = $('#potereBtn').hidden = !playing || !br; $('#potereAtt').hidden = !br;
+  $('#armaBtn img').src = AX_IMG[PROG.axe] || AX_IMG.base;
+  if (playing) PM.cam = false;
+}
+
+// ---- 3: barra rapida delle armi ----
+const QK = {on:false, sel:null};
+function qkChiudi(){ QK.on = false; document.body.classList.remove('qk'); for (const s of ['#qkVelo', '#qkBarra', '#qkRuota']) $(s).hidden = true; }
+function qkBarra(){
+  if (G.state !== 'play' || HERO !== 'brann') return;
+  if (QK.on){ qkChiudi(); return; }
+  QK.on = true; document.body.classList.add('qk'); QK.sel = PROG.axe; $('#qkVelo').hidden = false; $('#qkBarra').hidden = false; qkBarraDraw(); sfx('clink', .6);
+}
+function qkBarraDraw(){
+  $('#qkBarra .fila').innerHTML = PROG.axes.map(id => '<button class="qkC' + (id === QK.sel ? ' on' : '') + '" data-k="' + id + '">' +
+    (AX_IMG[id] ? '<img src="' + AX_IMG[id] + '" alt="">' : '<span style="font-size:9px;color:var(--muted)">da<br>disegnare</span>') + '<i>' + axAtt(id) + '</i></button>').join('');
+  $('#qkBarra h4').textContent = 'Ascia ' + AXES[QK.sel].name;
+}
+$('#qkBarra').addEventListener('click', e => { const b = e.target.closest('.qkC'); if (!b) return;
+  if (b.dataset.k === QK.sel){ if (PROG.axe !== QK.sel) setAxe(QK.sel); qkChiudi(); hudBtns(true); toast('Ascia ' + AXES[PROG.axe].name + ' in mano'); sfx('clink', 1.2); }
+  else { QK.sel = b.dataset.k; qkBarraDraw(); sfx('clink', .9); } });
+function qkRuota(){
+  if (G.state !== 'play' || HERO !== 'brann') return;
+  if (QK.on){ qkChiudi(); return; }
+  QK.on = true; document.body.classList.add('qk'); $('#qkRuota').hidden = false; const c = $('#qkCerchio'); c.querySelectorAll('.qkP').forEach(x => x.remove());
+  POTERI.forEach((p, i) => { const a = -Math.PI/2 + i*Math.PI*2/POTERI.length, b = document.createElement('button');
+    b.className = 'qkP' + (p.k === PROG.potere ? ' on' : '') + (p.chiuso ? ' chiuso' : ''); b.innerHTML = p.ic; b.dataset.k = p.k; b.setAttribute('aria-label', p.n);
+    b.style.left = (125 + Math.cos(a)*96) + 'px'; b.style.top = (125 + Math.sin(a)*96) + 'px'; c.appendChild(b); });
+  qkCentro(PROG.potere); sfx('clink', .6);
+}
+function qkCentro(k){ const p = POTERI.find(x => x.k === k) || POTERI[0]; $('#qkCentro h4').textContent = p.n; $('#qkCentro p').textContent = p.d; }
+$('#qkRuota').addEventListener('click', e => { const b = e.target.closest('.qkP'); if (!b){ qkChiudi(); return; }
+  const p = POTERI.find(x => x.k === b.dataset.k); if (p.chiuso){ qkCentro(p.k); sfx('clang', .5); return; }
+  PROG.potere = p.k; saveProg(); qkChiudi(); potereShow(true); sfx('clink', 1.2); });
+$('#qkVelo').addEventListener('click', qkChiudi);
+for (const id of ['#armaBtn', '#potereBtn']) $(id).addEventListener('pointerdown', e => e.stopPropagation());
+$('#armaBtn').addEventListener('click', qkBarra);
+$('#potereBtn').addEventListener('click', qkRuota);
+potereShow();
+
+// ---- 5-12: menu di pausa a pagine ----
+const PM = {pag:'inv', cat:'armi', sel:0, cam:false, yaw:0, mSel:-1, bSel:0, mz:null};
+const PM_CAT = {armi:'Armi', scudi:'Scudi', vestiti:'Vestiti', materiali:'Materiali', chiave:'Oggetti chiave'};
+const pmIco = k => { try { return miniIco(k).toDataURL(); } catch(_){ return ''; } };
+$('#pmSotto').innerHTML = Object.keys(PM_CAT).map(k => '<button class="pmSt" data-c="' + k + '" aria-label="' + PM_CAT[k] + '">' + IC[k] + '</button>').join('') + '<span id="pmSottoNome"></span>';
+function pmApri(){ $('#pmMonete').textContent = HERO === 'brann' ? '🪙 ' + PROG.coins : ''; $('#pmAzioni').hidden = true; pmPagina(PM.pag); }
+function pmPagina(p){
+  PM.pag = p;
+  document.querySelectorAll('.pmPg').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  for (const x of ['inv', 'diario', 'mappa', 'best', 'opz']) $('#pm-' + x).hidden = x !== p;
+  $('#pause').classList.toggle('inv', p === 'inv');
+  PM.cam = p === 'inv';
+  if (p === 'inv'){ if (B.state === 'move' && !B.dead) play('idle'); pmInv(); }
+  else if (p === 'diario') pmDiario(); else if (p === 'mappa') pmMappa(); else if (p === 'best') pmBest();
+}
+document.querySelectorAll('.pmPg').forEach(b => b.addEventListener('click', () => { pmPagina(b.dataset.p); sfx('clink', .4); }));
+$('#pmChiudi').addEventListener('click', resumeGame);
+
+function pmVoci(){
+  const br = HERO === 'brann';
+  if (PM.cat === 'armi') return br ? PROG.axes.filter(id => AXES[id]).map(id => ({k:id, n:'Ascia ' + AXES[id].name, img:AX_IMG[id], t:AX_INFO[id][0], d:AX_INFO[id][1], v:[['Attacco', axAtt(id)]],
+    eq:PROG.axe === id, az:[PROG.axe === id ? 'In mano' : 'Equipaggia', 'Annulla']})) : [];
+  if (PM.cat === 'scudi') return br ? (PROG.gear.scudi ?? ['brann']).map(id => ({k:id, n:'Scudo di Brann', img:null, t:'Scudo rotondo', d:'Para i colpi frontali finché lo tieni alzato.', eq:true, az:['Annulla']})) : [];
+  if (PM.cat === 'materiali') return Object.keys(MATS).filter(k => PROG.mats[k] > 0).map(k => ({k, n:MATS[k].n, img:'tex/mat-' + k + '.png', q:PROG.mats[k], c:MATS[k].c,
+    t:'Materiale · ' + MATS[k].chi, d:MATS[k].d, az:['Getta', 'Annulla']}));
+  if (PM.cat === 'chiave') return PROG.book ? [{k:'libro', n:'Il Libro degli Antenati', img:'tex/libro-antenati.png', t:'Oggetto chiave', d:ITEMS.libro.desc, az:['Leggi', 'Annulla']}] : [];
+  return [];
+}
+const PM_VUOTO = {armi:'Nessuna arma.', scudi:'Nessuno scudo.', vestiti:'Nessun vestito trovato. Quando ne indosserai uno, lo vedrai subito addosso.',
+  materiali:'Nessun materiale. Le rane del bosco lasciano pezzi utili per pozioni e utensili.', chiave:'Nessun oggetto chiave.'};
+function pmInv(){
+  document.querySelectorAll('.pmSt').forEach(b => b.classList.toggle('on', b.dataset.c === PM.cat)); $('#pmSottoNome').textContent = PM_CAT[PM.cat];
+  $('#pmEroe').textContent = HERO === 'brann' ? 'Brann' : 'Elarion';
+  const V = pmVoci(); if (PM.sel >= V.length) PM.sel = 0; let h = '';
+  for (let i = 0; i < 12; i++){ const o = V[i];
+    if (!o){ h += '<div class="pmCel vuota"></div>'; continue; }
+    h += '<button class="pmCel' + (i === PM.sel ? ' sel' : '') + (o.eq ? ' eq' : '') + '" data-i="' + i + '"' + (o.c ? ' style="--c:' + o.c + '"' : '') + '>' +
+      (o.img ? '<img src="' + o.img + '" alt="">' : '<span class="manca">immagine da fare</span>') + (o.q ? '<i>x' + o.q + '</i>' : '') + '</button>'; }
+  $('#pmGriglia').innerHTML = h;
+  const o = V[PM.sel], S = $('#pmScheda');
+  if (!o){ S.style.removeProperty('--c'); S.innerHTML = '<h3>' + PM_CAT[PM.cat] + '</h3><p>' + (HERO !== 'brann' && PM.cat !== 'materiali' ? 'Elarion combatte con la magia.' : PM_VUOTO[PM.cat]) + '</p>'; }
+  else { S.style.setProperty('--c', o.c || '#f2b65a');
+    S.innerHTML = '<h3>' + o.n + '</h3><div class="tipo">' + o.t + (o.eq && PM.cat === 'armi' ? ' · <b style="color:var(--gold)">in mano</b>' : '') + '</div>' +
+      (o.v ? '<div class="val">' + o.v.map(v => v[0] + ' <b>' + v[1] + '</b>').join(' · ') + '</div>' : '') + '<p>' + o.d + '</p>'; }
+  $('#pmStat').innerHTML = (HERO === 'brann' ? '<div>' + IC.att + axAtt(PROG.axe) + '</div>' : '') + '<div>' + IC.cuore.replace('<svg', '<svg style="width:18px;height:16px"') + Math.ceil(B.maxHp/20) + '</div>';
+}
+$('#pmSotto').addEventListener('click', e => { const b = e.target.closest('.pmSt'); if (!b) return; PM.cat = b.dataset.c; PM.sel = 0; $('#pmAzioni').hidden = true; pmInv(); sfx('clink', .4); });
+$('#pmGriglia').addEventListener('click', e => { const b = e.target.closest('.pmCel[data-i]'); if (!b) return; const i = +b.dataset.i;
+  if (i !== PM.sel){ PM.sel = i; $('#pmAzioni').hidden = true; pmInv(); sfx('clink', .5); return; }
+  const o = pmVoci()[i], A = $('#pmAzioni'); A.innerHTML = o.az.map(t => '<button>' + t + '</button>').join(''); A.hidden = false;
+  const r = b.getBoundingClientRect(), p = $('#pm-inv').getBoundingClientRect();
+  A.style.left = (r.right - p.left + 4) + 'px'; A.style.top = Math.min(r.top - p.top, p.height - A.offsetHeight - 4) + 'px'; sfx('clink', .6); });
+$('#pmAzioni').addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const o = pmVoci()[PM.sel], a = t.textContent; $('#pmAzioni').hidden = true;
+  if (!o) return;
+  if (a === 'Equipaggia' && PM.cat === 'armi'){ setAxe(o.k); hudBtns(false); sfx('clink', 1.2); }
+  else if (a === 'Getta' && PM.cat === 'materiali'){ PROG.mats[o.k] = Math.max(0, (PROG.mats[o.k] || 0) - 1); saveProg(); sfx('swing', .6); }
+  else if (a === 'Leggi'){ openBook('pause'); sfx('clink', .5); return; }
+  pmInv(); });
+// trascina l'eroe al centro per girarlo
+{ let px = null; const c = $('#pmCe');
+  c.addEventListener('pointerdown', e => { px = e.clientX; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove', e => { if (px === null) return; PM.yaw += (e.clientX - px)*.012; px = e.clientX; });
+  c.addEventListener('pointerup', () => { px = null; }); c.addEventListener('pointercancel', () => { px = null; }); }
+
+// diario: missioni (le stesse del Libro, più quella del bosco)
+const PM_MISS = [
+  {g:'Le Rovine', k:'runa1', n:'Accendi la runa della piazza', dove:'Pietra del Germoglio, oltre il primo ponte', img:() => pmIco('runaAccesa'),
+    d:'La runa della piazza aspetta qualcuno del clan. Accendila per risvegliare la Porta degli Antenati.'},
+  {g:'Le Rovine', k:'grukk', n:'Sconfiggi Grukk, Capo Goblin', dove:'Davanti alla Porta degli Antenati', img:() => 'tex/bestiario-grukk.framed.jpeg',
+    d:'Il capo dei goblin sbarra la strada alla Porta. Quando si inginocchia, non è ancora finita.'},
+  {g:'Le Rovine', k:'porta', n:'Apri la Porta degli Antenati', dove:'In fondo alle rovine', img:() => pmIco('porta'),
+    d:'Con la runa accesa e Grukk sconfitto, la Porta si apre sul bosco.'},
+  {g:'Il bosco oltre la Porta', k:'quercia', n:'Il cuore del bosco', dove:'La radura, oltre il ponte', img:() => 'tex/bestiario-quercia.jpg', bosco:1,
+    d:'Al centro del bosco, nella radura, qualcosa di enorme fa tremare gli alberi. Attraversa il ponte e raggiungila.'},
+];
+const pmFatta = m => m.k === 'quercia' ? (PROG.kills.Q || 0) > 0 : !!PROG.done[m.k];
+function pmDiario(){
+  const L = PM_MISS.filter(m => !m.bosco || G.chapter === 2 || PROG.chapter === 2 || PROG.done.porta);
+  if (PM.mSel < 0 || PM.mSel >= L.length){ PM.mSel = L.findIndex(m => !pmFatta(m)); if (PM.mSel < 0) PM.mSel = L.length - 1; }
+  let h = '', g = '';
+  L.forEach((m, i) => { if (m.g !== g){ g = m.g; h += '<h5>' + g.toUpperCase() + '</h5>'; }
+    const ok = pmFatta(m); h += '<button class="pmVoce' + (i === PM.mSel ? ' on' : '') + (ok ? ' fatta' : '') + '" data-i="' + i + '">' + m.n + '<em>' + (ok ? '✓ fatta' : 'in corso') + '</em></button>'; });
+  $('#pmLDiario').innerHTML = h;
+  const m = L[PM.mSel], ok = pmFatta(m);
+  $('#pmDDiario').innerHTML = '<img src="' + m.img() + '" alt=""><div><h3>' + m.n + '</h3><div class="dove">' + m.dove + '</div><p>' + m.d + '</p><span class="pmBadge' + (ok ? ' ok' : '') + '">' + (ok ? 'Completata' : 'In corso') + '</span></div>';
+}
+$('#pmLDiario').addEventListener('click', e => { const b = e.target.closest('.pmVoce'); if (!b) return; PM.mSel = +b.dataset.i; pmDiario(); sfx('clink', .4); });
+
+// mappa: la stessa della minimappa, grande, da trascinare e ingrandire
+function pmMappa(){
+  if (!MINI.pic) miniBake();
+  if (!PM.mz || PM.mz.ch !== G.chapter) PM.mz = {ch:G.chapter, k:5};
+  PM.mz.x = B.x; PM.mz.z = B.z;
+  $('#pmLegenda').innerHTML = '<b>' + (G.chapter === 2 ? 'Il bosco oltre la Porta' : 'Le Rovine di Brann') + '</b><br>▲ ' + (HERO === 'brann' ? 'Brann' : 'Elarion') + ' · trascina per spostarti';
+  pmMappaDraw();
+}
+function pmMappaDraw(){
+  const box = $('#pmMappa'), cv = box.querySelector('canvas'), W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  if (!W || !MINI.pic) return;
+  if (cv.width !== Math.round(W*dpr)){ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+  const g = cv.getContext('2d'), k = PM.mz.k, cx = W/2, cy = H/2, sx = x => cx + (x - PM.mz.x)*k, sz = z => cy + (z - PM.mz.z)*k;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = G.chapter === 2 ? (woodGround ? '#2e74a0' : '#26482f') : '#1b1226'; g.fillRect(0, 0, W, H);
+  g.imageSmoothingEnabled = true; g.drawImage(MINI.pic, sx(MINI.x0), sz(MINI.z0), MINI.pic.width/MINI.PX*k, MINI.pic.height/MINI.PX*k);
+  const pin = (x, z, ico, size) => { const s = size*.5; g.drawImage(miniIco(ico), sx(x) - s/2, sz(z) - s/2, s, s); };
+  for (const q of MINI.pins) pin(q[0], q[1], q[2], q[3]);
+  if (G.chapter === 1) for (const r of RUNES) pin(r.x, r.z, r.on ? 'runaAccesa' : 'runa', 42);
+  for (const c of CHESTS) pin(c.x, c.z, c.st === 'open' ? 'aperto' : 'forziere', 44);
+  g.save(); g.translate(sx(B.x), sz(B.z)); g.rotate(Math.PI - pl.rotation.y);
+  g.beginPath(); g.moveTo(0, -11); g.lineTo(8, 8); g.lineTo(0, 4); g.lineTo(-8, 8); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = '#2a1408'; g.stroke(); g.fillStyle = '#ffd36b'; g.fill(); g.restore();
+}
+{ let md = null; const box = $('#pmMappa');
+  box.addEventListener('pointerdown', e => { if (e.target.closest('#pmZoom')) return; md = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointermove', e => { if (!md || !PM.mz) return; PM.mz.x -= (e.clientX - md[0])/PM.mz.k; PM.mz.z -= (e.clientY - md[1])/PM.mz.k; md = [e.clientX, e.clientY]; pmMappaDraw(); });
+  box.addEventListener('pointerup', () => { md = null; }); box.addEventListener('pointercancel', () => { md = null; }); }
+$('#pmZPiu').addEventListener('click', () => { PM.mz.k = Math.min(16, PM.mz.k*1.4); pmMappaDraw(); sfx('clink', .4); });
+$('#pmZMeno').addEventListener('click', () => { PM.mz.k = Math.max(1.2, PM.mz.k/1.4); pmMappaDraw(); sfx('clink', .4); });
+
+// bestiario: i mostri del gioco, con cosa lasciano
+const PM_BEST = [
+  {k:'D', img:'tex/bestiario-goblin.framed.jpeg', dove:'Le Rovine'}, {k:'Dp', img:'tex/bestiario-scudiero.framed.jpeg', dove:'Le Rovine · il ponte'}, {k:'C', img:'tex/bestiario-grukk.framed.jpeg', dove:'Le Rovine · la Porta'},
+  {k:'P', img:'tex/bestiario-pigna.jpg', dove:'Il bosco · la capanna della riva', n:'Guardiano Pigna', d:'Difende la capanna della riva. Sotto le scaglie di pigna non si capisce dove finisca il legno.'},
+  {k:'R', img:'tex/bestiario-rana.jpg', dove:'Il bosco · sotto il ponte', n:'Cavaliere Rana', d:'Dorme sotto il ponte del bosco. Combatte con una lancia nella mano sinistra.'},
+  {k:'Q', img:'tex/bestiario-quercia.jpg', dove:'Il bosco · la radura', n:'Cavaliere della Quercia', r:'boss', d:'Il guardiano della radura. Lo ferisce solo il colpo caricato: servono dieci ferite per abbatterlo.'},
+];
+function pmBest(){
+  $('#pmGBest').innerHTML = PM_BEST.map((b, i) => '<button class="pmCel' + (i === PM.bSel ? ' sel' : '') + (PROG.seen[b.k] ? '' : ' unk') + '" data-i="' + i + '">' +
+    (PROG.seen[b.k] ? '<img src="' + b.img + '" alt="">' : '?') + '<span>' + String(i + 1).padStart(3, '0') + '</span></button>').join('');
+  const b = PM_BEST[PM.bSel], X = BESTIARY[b.k] || {}, D = $('#pmDBest');
+  if (!PROG.seen[b.k]){ D.innerHTML = '<div><h3>???</h3><p>Non ancora incontrato. Continua il viaggio.</p></div>'; return; }
+  const n = b.n || X.name, r = b.r || X.rank, kills = PROG.kills[b.k] || 0;
+  const lascia = BOTTINO[b.k] ? BOTTINO[b.k].map(k => '<span style="--c:' + MATS[k].c + '"><img src="tex/mat-' + k + '.png" alt="">' + MATS[k].n + '</span>').join('')
+    : REWARD[b.k] ? '<span style="--c:#f2b65a">🪙 Monete</span>' : '';
+  D.innerHTML = '<img src="' + b.img + '" alt=""><div><h3>' + n + (r ? ' <small style="font-size:11px;color:var(--muted)">rango ' + r + '</small>' : '') + '</h3>' +
+    '<div class="dove">' + b.dove + ' · sconfitti ' + kills + '</div><p>' + (b.d || X.lore) + '</p>' + (X.tip ? '<p><b>Consiglio:</b> ' + X.tip + '</p>' : '') +
+    (lascia ? '<div class="dove" style="margin-top:8px">Lascia</div><div class="pmLascia">' + lascia + '</div>' : '') + '</div>';
+}
+$('#pmGBest').addEventListener('click', e => { const b = e.target.closest('.pmCel'); if (!b) return; PM.bSel = +b.dataset.i; pmBest(); sfx('clink', .4); });
+
 spawnAll();
 resize();
 show('menu');
@@ -4750,11 +5146,12 @@ function frame(now){
   if (G.state !== 'play'){ G.hs = 0; G.slow = 0; }
   if (G.hs > 0){ G.hs -= dt; dt = 0; }
   else if (G.slow > 0){ G.slow -= dt; dt *= .35; }
+  if (QK.on) dt *= .12;   // barra armi o ruota poteri aperte: il tempo rallenta
   if (G.state === 'play' && dt > 0) update(dt);
   if (G.state === 'gateReveal') updateGateReveal(cameraDt);
   if (G.state === 'portalLoad') updatePortalJourney(cameraDt);
   updateBestiary();
-  render(G.state === 'play' || G.state === 'menu' ? dt : 0);
+  render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'pause' && PM.cam ? cameraDt : 0);
   requestAnimationFrame(frame);
 }
 if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
