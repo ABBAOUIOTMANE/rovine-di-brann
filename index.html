@@ -617,7 +617,7 @@ const FOG = '#5b3f6e';
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(lin(FOG), 22, 95);
 const cam = new THREE.PerspectiveCamera(60, 1, .1, 600);
-let baseFov = 60;
+let baseFov = 60, tkZoom = 0;   // tkZoom: zoom del dialogo da film (vedi TK)
 function resize(){
   const w = innerWidth || 1, h = innerHeight || 1;
   R.setSize(w, h, false);
@@ -2286,6 +2286,7 @@ function buildMapWoods(){
 }
 // nemici e forzieri messi nella mappa
 function spawnMapFoes(){
+  const ao = WMAP.all('arciere')[0]; if (ao) tkPiazza(ao.x, WMAP.h(ao.x, ao.z), ao.z, (ao.rot || 0)*Math.PI/180);
   let boss = false;
   for (const o of WMAP.objs){
     const gk = WOOD_FOES[o.tipo]; if (!gk || (gk === 'Q' && boss)) continue; if (gk === 'Q') boss = true;
@@ -4820,6 +4821,8 @@ function render(dt){
     const a = pl.rotation.y + PM.yaw, d = 3.4;
     camPos.set(B.x + Math.sin(a)*d, B.y + 1.15, B.z + Math.cos(a)*d);
     camLook.set(B.x - Math.cos(a)*.15, B.y + .8, B.z + Math.sin(a)*.15);
+  } else if (G.state === 'talk'){
+    camPos.copy(TK.cp); camLook.copy(TK.ct);   // dialogo da film: inquadrature dell'arciere
   } else if (G.state !== 'gateReveal'){
     // la visuale si rimette piano alle spalle quando corri
     const behind = Math.atan2(-Math.sin(B.face), -Math.cos(B.face));
@@ -4846,7 +4849,8 @@ function render(dt){
   let sx = 0, sy = 0;
   if (G.shake > 0){ G.shake = Math.max(0, G.shake - dt); sx = rnd(-1,1)*G.shake*.3; sy = rnd(-1,1)*G.shake*.3; }
   if (G.fovK > 0) G.fovK = Math.max(0, G.fovK - dt*5);
-  const fv = baseFov - G.fovK*4; if (Math.abs(cam.fov - fv) > .01){ cam.fov = fv; cam.updateProjectionMatrix(); }
+  tkZoom += ((G.state === 'talk' ? 1 : 0) - tkZoom)*Math.min(1, dt*2.5 || .05);
+  const fv = baseFov - G.fovK*4 - tkZoom*12; if (Math.abs(cam.fov - fv) > .01){ cam.fov = fv; cam.updateProjectionMatrix(); }
   cam.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
   cam.lookAt(camLook.x + sx, camLook.y + sy, camLook.z);
   SKY.sky.position.copy(cam.position);
@@ -5368,6 +5372,182 @@ spawnAll();
 resize();
 show('menu');
 let last = performance.now();
+/* ---------- l'Arciere del bosco: personaggio da aiutare, a metà strada tra il bosco e il villaggio dei funghi ----------
+   Dialogo "da film" portato dall'anteprima approvata (modelli/arciere-bosco/dialogo.html): bande nere, chat a fumetti, inquadrature dai due personaggi, gesti veri. */
+const TK_COPIONE = [
+  {chi:'A', t:'Fermo lì, nano! …Ah. Scusa. Credevo fossi una di quelle rane.', inq:'A', gesto:'spiega'},
+  {chi:'B', t:'Rane? Ne ho incrociate un paio. Brutti ceffi, puzzano di stagno.', inq:'B', gesto:'parla1', reazione:'annuisce'},
+  {chi:'A', t:'Stanotte mi hanno rubato la faretra. Senza frecce sono solo uno con un bastone storto.', inq:'Avicino', gesto:'parla2'},
+  {chi:'B', t:'E dove sono finite, queste rane?', inq:'due', gesto:'braccio'},
+  {chi:'A', t:'Una grossa con la mazza, una blu veloce come il vento… e una vecchia che fa magie.', inq:'A', gesto:'parla1'},
+  {scelta:['Ci penso io!', 'Ci devo pensare']}];
+const TK_RISPOSTE = {'Ci penso io!':[{chi:'A', t:'Grazie, amico. Riportami la faretra e te ne sarò molto riconoscente. Non te ne pentirai.', inq:'Avicino', gesto:'grazie'}],
+  'Ci devo pensare':[{chi:'A', t:'Capisco. Sarò qui, a nascondermi dalle rane.', inq:'A', gesto:'no'}]};
+const TK_DOPO = [{chi:'A', t:'Le rane sono ancora là fuori, verso il villaggio dei funghi. Riportami la faretra!', inq:'Avicino', gesto:'spiega'}];
+const TK_GESTO_B = {'Ci penso io!':'pugni', 'Ci devo pensare':'spalle'};
+const TK_PARLA = {A:['parla1', 'parla2', 'spiega'], B:['parla1', 'parla2', 'braccio']}, TK_CALMO = {A:'calmo', B:'idle'}, TK_LOOP = new Set(['parla1', 'parla2', 'idle', 'calmo']);
+const TK_NOME = {A:'Arciere', B:'Brann'}, TK_PIC = {A:'tex/ritratto-arciere.jpg', B:'tex/ritratto-brann.jpg'};
+const TK = {placed:false, x:0, y:0, z:0, face:0, want:null, asked:false, grp:null, mix:null, act:{}, cur:null, spina:null, fase:'', riga:0, lista:[], scrive:null, attesa:0, scelto:'',
+  cp:new THREE.Vector3(), ct:new THREE.Vector3(), sp:new THREE.Vector3(), st:new THREE.Vector3(), shotZ:0, shotT:0, bOnce:false, calmaT:0, reazT:0, reaz:''};
+{ const st = document.createElement('style'); st.textContent = `
+body.film #wrap>:not(#gl){opacity:0!important;pointer-events:none!important;transition:opacity .35s}
+.tk{font-family:"Rubik",system-ui,sans-serif;color:#f6e7c8;-webkit-user-select:none;user-select:none}
+#tkUI{position:fixed;inset:0;z-index:60;pointer-events:none}body.film #tkUI{pointer-events:auto}
+.tkbar{position:absolute;left:0;right:0;height:11vh;background:#000;transition:transform .55s cubic-bezier(.22,.7,.25,1)}
+#tkT{top:0;transform:translateY(-100%)}#tkB{bottom:0;transform:translateY(100%)}body.film #tkT,body.film #tkB{transform:none}
+#tkParla{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);transform:translateX(-50%);z-index:55;width:74px;height:74px;border-radius:50%;border:3px solid #f2b65a;
+  background:radial-gradient(circle at 40% 35%,#3a2440,#140a1a);color:#f6e7c8;font:700 12px "Cinzel",Georgia,serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;animation:tkpulse 1.6s infinite}
+#tkParla svg{width:26px;height:26px}#tkParla[hidden]{display:none}
+@keyframes tkpulse{0%{box-shadow:0 0 0 0 rgba(242,182,90,.6)}70%{box-shadow:0 0 0 14px rgba(242,182,90,0)}100%{box-shadow:0 0 0 0 rgba(242,182,90,0)}}
+#tkChat{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(11vh + 6px);width:min(620px,94vw);display:flex;flex-direction:column;gap:6px}
+.tkm{display:flex;align-items:flex-end;gap:8px;opacity:0;transform:translateY(10px) scale(.97);transition:opacity .25s,transform .25s}
+.tkm.on{opacity:1;transform:none}.tkm.old{opacity:.45}.tkm.r{flex-direction:row-reverse}
+.tkpic{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:2px solid #9fd47a;background:#1c2a1a center/cover;box-shadow:0 2px 8px #0008}.r .tkpic{border-color:#f2b65a;background-color:#2a1a10}
+.tkbub{max-width:76%;padding:8px 12px 9px;border-radius:14px 14px 14px 4px;background:rgba(22,34,20,.92);border:1px solid #4d7a40;font-size:15px;line-height:1.3;box-shadow:0 3px 12px #0009}
+.r .tkbub{border-radius:14px 14px 4px 14px;background:rgba(40,24,14,.93);border-color:#9a6a30}
+.tkbub b{display:block;font:700 11px "Cinzel",Georgia,serif;letter-spacing:.06em;color:#9fd47a;margin-bottom:2px}.r .tkbub b{color:#f2b65a;text-align:right}
+.tkdots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#cdb8d6;animation:tkdot 1s infinite}
+.tkdots span:nth-child(2){animation-delay:.15s}.tkdots span:nth-child(3){animation-delay:.3s}
+@keyframes tkdot{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}
+#tkScelte{display:flex;gap:8px;justify-content:flex-end}
+#tkScelte button{font:600 14px "Rubik",system-ui,sans-serif;color:#f6e7c8;padding:9px 14px;border-radius:18px;border:1px solid #f2b65a;background:rgba(40,24,14,.95);box-shadow:0 3px 10px #0009}
+#tkTocca{position:absolute;right:16px;bottom:calc(11vh*.5 - 9px);font-size:12px;color:#cdb8d6;opacity:0;transition:opacity .3s}body.film #tkTocca.on{opacity:.85}
+#tkSalta{position:absolute;top:calc(11vh*.5 - 15px);right:14px;font:600 12px "Rubik",system-ui,sans-serif;color:#f6e7c8;background:none;border:1px solid #fff4;border-radius:14px;padding:6px 12px;opacity:0;transition:opacity .3s}
+body.film #tkSalta{opacity:.8}
+#tkNome{position:absolute;top:calc(11vh*.5 - 9px);left:16px;font:700 13px "Cinzel",Georgia,serif;letter-spacing:.12em;color:#f2b65a;opacity:0;transition:opacity .4s}body.film #tkNome{opacity:.9}`;
+  document.head.appendChild(st);
+  const ui = document.createElement('div'); ui.id = 'tkUI'; ui.className = 'tk';
+  ui.innerHTML = '<div class="tkbar" id="tkT"></div><div class="tkbar" id="tkB"></div><div id="tkNome">L\'ARCIERE DEL BOSCO</div><button id="tkSalta">Salta ⏭</button><div id="tkChat"></div><div id="tkTocca">tocca per continuare ▸</div>';
+  document.body.appendChild(ui);
+  const pb = document.createElement('button'); pb.id = 'tkParla'; pb.className = 'tk'; pb.hidden = true; pb.setAttribute('aria-label', 'Parla');
+  pb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#f2b65a" stroke-width="2"><path d="M4 5h16v10H9l-5 4z"/></svg>PARLA'; document.body.appendChild(pb);
+  pb.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); tkApri(); });
+  ui.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.stopPropagation(); tkAvanti(); });
+  document.getElementById('tkSalta').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); tkChiudi(''); });
+}
+const tkEl = id => document.getElementById(id);
+function tkSuono(k){
+  if (!ac || muted) return; try { const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination);
+  if (k === 'pop'){ o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(880, t + .06); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + .12); o.start(t); o.stop(t + .13); }
+  else if (k === 'tic'){ o.type = 'triangle'; o.frequency.value = TK.scrive && TK.scrive.chi === 'B' ? 180 : 300; g.gain.setValueAtTime(.025, t); g.gain.exponentialRampToValueAtTime(.001, t + .04); o.start(t); o.stop(t + .05); }
+  else { o.disconnect(); const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate*.5|0, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2 - 1)*Math.sin(Math.PI*i/d.length);
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(1800, t + .45); n.buffer = b; n.connect(f); f.connect(g); g.gain.value = .12; n.start(t); } } catch(e){}
+}
+function tkPiazza(x, y, z, face){ TK.x = x; TK.y = y; TK.z = z; TK.face = face; TK.placed = true; if (TK.grp){ TK.grp.position.set(x, y, z); TK.grp.rotation.y = face; } }
+function tkCarica(){
+  if (TK.asked || !THREE.SkeletonUtils) return; TK.asked = true;
+  const fermaRadice = c => { for (const t of c.tracks) if (/Hips\.position$/.test(t.name)){ const v = t.values; for (let i = 0; i < v.length; i += 3){ v[i] = v[0]; v[i + 2] = v[2]; } } return c; };
+  loadGlb('arciere.b64.txt', g => {
+    const m = g.scene, grp = new THREE.Group(); m.traverse(o => { if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+    const mx = new THREE.AnimationMixer(m); TK.mix = mx;
+    for (const c of g.animations) TK.act[c.name] = mx.clipAction(fermaRadice(c));
+    const cc = g.animations.find(c => c.name === 'annuisce').clone(); cc.name = 'calmo'; TK.act.calmo = mx.clipAction(cc); TK.act.calmo.timeScale = 1e-5;   // posa ferma, il respiro lo aggiunge il ciclo
+    mx.addEventListener('finished', e => tkFinito('A', e.action));
+    let hgt = 0; m.traverse(x => { if (x.isSkinnedMesh){ x.geometry.computeBoundingBox(); hgt = Math.max(hgt, x.geometry.boundingBox.max.y - x.geometry.boundingBox.min.y); } });
+    m.scale.multiplyScalar(1.53/(hgt || 1)); grp.add(m); grp.position.set(TK.x, TK.y, TK.z); grp.rotation.y = TK.face; scene.add(grp); TK.grp = grp; TK.m = m;
+    TK.spina = m.getObjectByName('mixamorigSpine2'); tkPosa('A', 'calmo', 0);
+    loadGlb('arcoArciere.b64.txt', g2 => {   // arco a tracolla sulla schiena: posa decisa nello spazio dell'arciere fermo, poi segue la schiena
+      const w = g2.scene; w.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } }); w.position.set(-.025, -.6, 0);
+      const h = new THREE.Group(); h.add(w); const sp = TK.spina; if (!sp) return; sp.add(h);
+      mx.update(0); grp.updateMatrixWorld(true);
+      const M = new THREE.Matrix4().compose(new THREE.Vector3(0, .88, -.33), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, .65, 'ZYX')), new THREE.Vector3(1/1.2, 1/1.2, 1/1.2));
+      sp.matrixWorld.clone().invert().multiply(grp.matrixWorld.clone().multiply(M)).decompose(h.position, h.quaternion, h.scale);
+    }, null, err => console.warn('arco arciere', err));
+  }, null, err => console.warn('arciere', err));
+  new THREE.FileLoader().load('brannParla.json', txt => { try {   // gesti di Brann per i dialoghi (stesso scheletro)
+    const hd = HD.brann; if (!hd) return; const idle = hd.actions.idle && hd.actions.idle.getClip(), ref = idle ? hipsXZ(idle) : undefined;
+    for (const j of JSON.parse(txt)){ const c = THREE.AnimationClip.parse(j); fixRoot(c, ref); hd.actions[c.name] = hd.mixer.clipAction(c); if (mixer === hd.mixer) actions[c.name] = hd.actions[c.name]; }
+  } catch(e){ console.warn('gesti Brann', e); } });
+}
+function tkPosa(chi, n, f){
+  if (chi === 'B'){ const a = actions[n]; if (!a) return; play(n, !TK_LOOP.has(n), f ?? .3); TK.bOnce = !TK_LOOP.has(n); return; }
+  const a = TK.act[n]; if (!a || a === TK.cur) return; f = f ?? .35;
+  a.reset(); a.setLoop(TK_LOOP.has(n) ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.fadeIn(f).play(); if (TK.cur) TK.cur.fadeOut(f); TK.cur = a;
+}
+function tkFinito(chi, a){ if (a && TK_LOOP.has(a.getClip().name)) return; const parlando = TK.scrive && TK.scrive.chi === chi; tkPosa(chi, parlando ? TK_PARLA[chi][Math.random()*2|0] : TK_CALMO[chi], .45); }
+function tkInquadra(nome){   // inquadrature calcolate dalle posizioni dei due personaggi (come nell'anteprima)
+  const bx = B.x, bz = B.z, ax = TK.x, az = TK.z, y0 = Math.min(B.y, TK.y); let dx = ax - bx, dz = az - bz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  const nx = -dz, nz = dx, mx = (bx + ax)/2, mz = (bz + az)/2;
+  const S = {due:[mx + nx*3.4, 1.35, mz + nz*3.4, mx, .85, mz, .35],
+    A:[bx - dx*1.1 + nx*1.0, 1.45, bz - dz*1.1 + nz*1.0, ax, 1.05, az, .45],   // sopra la spalla di Brann, abbastanza di lato da non avere l'ascia davanti
+    Avicino:[ax - dx*2.0 + nx*.55, 1.2, az - dz*2.0 + nz*.55, ax - nx*.2, 1.0, az - nz*.2, .3],
+    B:[ax + dx*.3 - nx*.9, 1.2, az + dz*.3 - nz*.9, bx - nx*.15, .8, bz - nz*.15, .4]}[nome] || null;
+  if (!S) return; TK.sp.set(S[0], y0 + S[1], S[2]); TK.st.set(S[3], y0 + S[4], S[5]); TK.shotZ = S[6]; TK.shotT = 0;
+}
+function tkApri(){
+  if (G.state !== 'play' || !TK.grp || B.dead) return;
+  G.state = 'talk'; document.body.classList.add('film'); tkEl('tkParla').hidden = true; tkSuono('whoosh');
+  for (const k in keys) keys[k] = false; for (const k in touch) if (typeof touch[k] === 'boolean') touch[k] = false;
+  B.face = Math.atan2(TK.x - B.x, TK.z - B.z); TK.want = Math.atan2(B.x - TK.x, B.z - TK.z); B.vx = B.vz = 0; play('idle', false, .3);
+  TK.cp.copy(camPos); TK.ct.copy(camLook); tkInquadra('due');
+  setTimeout(() => { TK.lista = (PROG.faretra ? TK_DOPO : TK_COPIONE).slice(); TK.riga = 0; TK.attesa = .9; TK.scelto = ''; }, 380);
+}
+function tkChiudi(msg){
+  if (G.state !== 'talk') return;
+  document.body.classList.remove('film'); tkEl('tkTocca').classList.remove('on'); const ch = tkEl('tkChat'); for (const m of ch.children) m.classList.remove('on'); setTimeout(() => ch.innerHTML = '', 300);
+  TK.scrive = null; TK.fase = ''; TK.want = null; G.state = 'play'; tkSuono('whoosh'); tkPosa('A', 'calmo', .5); play('idle', false, .3); TK.bOnce = false;
+  if (msg) toast(msg);
+  if (TK.scelto === 'Ci penso io!' && !PROG.faretra){ PROG.faretra = 1; saveProg(); }
+}
+function tkProssima(){
+  if (TK.riga >= TK.lista.length){ tkChiudi(TK.scelto === 'Ci penso io!' && !PROG.faretra ? 'Missione: la faretra rubata' : ''); return; }
+  const L = TK.lista[TK.riga++], ch = tkEl('tkChat');
+  if (L.scelta){ tkScelte(L.scelta); return; }
+  tkInquadra(L.inq || L.chi);
+  for (const m of ch.children) m.classList.add('old'); while (ch.children.length > 1) ch.firstChild.remove();
+  const el = document.createElement('div'); el.className = 'tkm' + (L.chi === 'B' ? ' r' : '');
+  el.innerHTML = '<div class="tkpic" style="background-image:url(' + TK_PIC[L.chi] + ')"></div><div class="tkbub"><b>' + TK_NOME[L.chi] + '</b><span class="tkdots"><span></span><span></span><span></span></span></div>';
+  ch.appendChild(el); requestAnimationFrame(() => el.classList.add('on')); tkEl('tkTocca').classList.remove('on'); tkSuono('pop');
+  const altro = L.chi === 'A' ? 'B' : 'A'; TK.calmaT = 0;
+  tkPosa(L.chi, L.gesto || TK_PARLA[L.chi][Math.random()*3|0]); tkPosa(altro, TK_CALMO[altro]);
+  TK.reaz = L.reazione ? altro + ':' + L.reazione : ''; TK.reazT = .9;
+  TK.scrive = {el:el.querySelector('.tkbub'), t:L.t, i:0, ritardo:.55, chi:L.chi};
+}
+function tkScelte(op){
+  const w = document.createElement('div'); w.id = 'tkScelte'; tkInquadra('B');
+  for (const o of op){ const b = document.createElement('button'); b.textContent = o;
+    b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); TK.scelto = o; w.remove(); tkSuono('pop');
+      TK.lista = [{chi:'B', t:o, inq:'B', gesto:TK_GESTO_B[o]}].concat(TK_RISPOSTE[o]); TK.riga = 0; tkProssima(); }); w.appendChild(b); }
+  tkEl('tkChat').appendChild(w); tkEl('tkTocca').classList.remove('on');
+}
+function tkRigaFinita(){ TK.scrive = null; tkEl('tkTocca').classList.add('on'); TK.calmaT = .9; }
+function tkAvanti(){
+  if (G.state !== 'talk') return; const s = TK.scrive;
+  if (s){ if (s.ritardo > 0) return; s.el.innerHTML = '<b>' + TK_NOME[s.chi] + '</b>' + s.t; TK.lastChi = s.chi; tkRigaFinita(); return; }
+  if (tkEl('tkScelte')) return;
+  if (TK.attesa <= 0) tkProssima();
+}
+function arciere(dt){   // ogni fotogramma: caricamento da vicino, tasto PARLA, gesti, testo che si scrive, telecamera del film
+  if (!TK.placed) return;
+  if (G.state !== 'play') tkEl('tkParla').hidden = true;   // niente PARLA sopra menu e pausa
+  const d = Math.hypot(B.x - TK.x, B.z - TK.z);
+  if (d < 90) tkCarica();
+  if (!TK.grp) return;
+  const near = d < 45; TK.grp.visible = near; if (!near && G.state !== 'talk'){ tkEl('tkParla').hidden = true; return; }
+  if (G.state === 'play'){
+    if (d < .8 && d > .01 && Math.abs(B.y - TK.y) < 1.5){ B.x = TK.x + (B.x - TK.x)/d*.8; B.z = TK.z + (B.z - TK.z)/d*.8; }   // non gli si passa attraverso
+    tkEl('tkParla').hidden = !(d < 2.8 && !B.dead && Math.abs(B.y - TK.y) < 1.5);
+  }
+  // si gira verso Brann quando è vicino, respira
+  const want = TK.want ?? (d < 7 ? Math.atan2(B.x - TK.x, B.z - TK.z) : TK.face);
+  TK.grp.rotation.y += angDiff(want, TK.grp.rotation.y)*Math.min(1, dt*3);
+  TK.mix.update(dt);
+  if (TK.spina && TK.cur === TK.act.calmo){ TK.spina.rotation.x += .025*Math.sin(G.time*1.9); TK.spina.rotation.z += .012*Math.sin(G.time*.9); }
+  if (G.state !== 'talk') return;
+  if (TK.bOnce && curAct && !curAct.isRunning()){ TK.bOnce = false; tkFinito('B', null); }
+  if (TK.reaz && (TK.reazT -= dt) <= 0){ const [c, n] = TK.reaz.split(':'); TK.reaz = ''; tkPosa(c, n); }
+  if (TK.calmaT > 0 && (TK.calmaT -= dt) <= 0){ for (const c of ['A', 'B']){ const cur = c === 'A' ? TK.cur : curAct; if (cur && TK_LOOP.has(cur.getClip().name) && cur.getClip().name !== TK_CALMO[c]) tkPosa(c, TK_CALMO[c], .6); } }
+  const s = TK.scrive;
+  if (s){ if (s.ritardo > 0){ s.ritardo -= dt; if (s.ritardo <= 0) s.el.innerHTML = '<b>' + TK_NOME[s.chi] + '</b>'; }
+    else { const n = Math.min(s.t.length, s.i + dt*38); if (Math.floor(n) > Math.floor(s.i) && Math.floor(n)%3 === 0) tkSuono('tic'); s.i = n;
+      s.el.innerHTML = '<b>' + TK_NOME[s.chi] + '</b>' + s.t.slice(0, Math.floor(n)); if (n >= s.t.length) tkRigaFinita(); } }
+  if (TK.attesa > 0){ TK.attesa -= dt; if (TK.attesa <= 0 && TK.riga === 0 && TK.lista.length) tkProssima(); }
+  // telecamera: va all'inquadratura e si avvicina piano durante la battuta
+  TK.shotT += dt; const k = Math.min(1, dt*2.6), ka = Math.max(1, 1.25/cam.aspect);
+  const lx = TK.st.x - TK.sp.x, ly = TK.st.y - TK.sp.y, lz = TK.st.z - TK.sp.z, ll = Math.hypot(lx, ly, lz) || 1, dolly = Math.min(1, TK.shotT/5)*TK.shotZ;
+  TK.cp.x += (TK.st.x - lx*ka + lx/ll*dolly - TK.cp.x)*k; TK.cp.y += (TK.st.y - ly*ka + ly/ll*dolly - TK.cp.y)*k; TK.cp.z += (TK.st.z - lz*ka + lz/ll*dolly - TK.cp.z)*k;
+  TK.ct.lerp(TK.st, k);
+}
 function frame(now){
   const cameraDt = Math.min(.05, (now - last)/1000 || 0); last = now;
   let dt = cameraDt;
@@ -5377,10 +5557,11 @@ function frame(now){
   if (G.rush > 0){ if (G.state !== 'play' || B.dead) endRush(); else { G.rush -= cameraDt; if (G.rush <= 0) endRush(); } }
   if (QK.on) dt *= .12;   // barra armi o ruota poteri aperte: il tempo rallenta
   if (G.state === 'play' && dt > 0) update(dt);
+  arciere(G.state === 'talk' ? cameraDt : dt);
   if (G.state === 'gateReveal') updateGateReveal(cameraDt);
   if (G.state === 'portalLoad') updatePortalJourney(cameraDt);
   updateBestiary();
-  render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'pause' && PM.cam ? cameraDt : 0);
+  render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'talk' ? cameraDt : G.state === 'pause' && PM.cam ? cameraDt : 0);
   requestAnimationFrame(frame);
 }
 if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, BREAK, PROG, rt, startRush, hurt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
