@@ -4501,30 +4501,33 @@ function miniPins(){   // [x, z, simbolo, grandezza]; quelli che contano di più
   }
   return P;
 }
-function miniBake(){
-  const PX = MINI.PX, map = G.chapter === 2 ? woodGround : null;
+function miniBake(full){   // full: tutto il livello, per la mappa del menu di pausa
+  const PX = full ? 3 : MINI.PX, map = G.chapter === 2 ? woodGround : null;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   const floors = map ? [] : SURF.filter(s => s.on !== false && (s.c ? s.z : s.z0) < 150);
-  if (map){ x0 = Math.round(B.x/50)*50 - 100; z0 = Math.round(B.z/50)*50 - 100; x1 = x0 + 200; z1 = z0 + 200; }
+  if (map && full){ const {zone, LW, LH, X0, Z0} = map; let i0 = LW, i1 = 0, b0 = LH, b1 = 0;
+    for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++) if (zone[k]){ if (i < i0) i0 = i; if (i > i1) i1 = i; if (b < b0) b0 = b; if (b > b1) b1 = b; }
+    x0 = Math.floor(X0 + i0/2) - 30; x1 = Math.ceil(X0 + i1/2) + 30; z0 = Math.floor(Z0 + b0/2) - 30; z1 = Math.ceil(Z0 + b1/2) + 30; }
+  else if (map){ x0 = Math.round(B.x/50)*50 - 100; z0 = Math.round(B.z/50)*50 - 100; x1 = x0 + 200; z1 = z0 + 200; }
   else { for (const s of floors){ x0 = Math.min(x0, s.c ? s.x - s.r : s.x0); x1 = Math.max(x1, s.c ? s.x + s.r : s.x1); z0 = Math.min(z0, s.c ? s.z - s.r : s.z0); z1 = Math.max(z1, s.c ? s.z + s.r : s.z1); } x0 = Math.floor(x0) - 2; z0 = Math.floor(z0) - 2; x1 += 2; z1 += 2; }
   const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0)*PX); c.height = Math.ceil((z1 - z0)*PX);
   const g = c.getContext('2d'); g.scale(PX, PX); g.translate(-x0, -z0);
   const dot = (x, z, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); };
   if (map){
     // suolo: un punto per casella dipinta, schiarito e scurito dalle colline
-    const {LEVEL} = map, SW = 400, small = document.createElement('canvas'), code = (i, b) => { const k = map.cell(x0 + (i + .5)/2, z0 + (b + .5)/2); return k < 0 ? -1 : k; }, ter = map.ter; small.width = small.height = SW;
+    const {LEVEL} = map, ST = full ? Math.min(2, 700/Math.max(x1 - x0, z1 - z0)) : 2, SX = Math.round((x1 - x0)*ST), SZ = Math.round((z1 - z0)*ST), small = document.createElement('canvas'), code = (i, b) => { const k = map.cell(x0 + (i + .5)/ST, z0 + (b + .5)/ST); return k < 0 ? -1 : k; }, ter = map.ter; small.width = SX; small.height = SZ;
     const all = t => map.all(t).filter(o => o.x > x0 - 40 && o.x < x1 + 40 && o.z > z0 - 40 && o.z < z1 + 40);
-    const sg = small.getContext('2d'), im = sg.createImageData(SW, SW), d = im.data;
+    const sg = small.getContext('2d'), im = sg.createImageData(SX, SZ), d = im.data;
     const COL = {p:[112,168,66], f:[132,184,74], e:[82,138,58], s:[206,172,112], l:[170,164,154], b:[226,202,144], g:[116,88,60], r:[134,126,116], a:[62,140,176], o:[46,116,160]};
     const byCode = []; for (const k in COL) byCode[k.charCodeAt(0)] = COL[k];
-    for (let b = 0, k = 0; b < SW; b++) for (let i = 0; i < SW; i++, k++){
-      const x = x0 + (i + .5)/2, z = z0 + (b + .5)/2, c = code(i, b), y = map.h(x, z), wet = y < LEVEL - .1;
+    for (let b = 0, k = 0; b < SZ; b++) for (let i = 0; i < SX; i++, k++){
+      const x = x0 + (i + .5)/ST, z = z0 + (b + .5)/ST, c = code(i, b), y = map.h(x, z), wet = y < LEVEL - .1;
       const sea = c < 0 || ter[c] === 111, q = sea ? (c < 0 || y < LEVEL ? COL.o : COL.r) : wet ? COL.a : byCode[ter[c]] || COL.p, l = wet || sea || ter[c] === 97 ? 1 : clamp(1 + (map.h(x + .7, z + .7) - map.h(x - .7, z - .7))*.22, .55, 1.3);
       d[k*4] = q[0]*l; d[k*4+1] = q[1]*l; d[k*4+2] = q[2]*l; d[k*4+3] = 255;
     }
-    sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, 200, 200);
-    for (let b = 0; b < SW; b++) for (let i = 0; i < SW; i++){ const c = code(i, b); if (c < 0) continue; if (ter[c] === 115){ g.fillStyle = '#cfa868'; g.fillRect(x0 + i/2 - .3, z0 + b/2 - .3, 1.1, 1.1); } }   // sentieri un po' più larghi: da così piccoli non si vedrebbero
-    g.fillStyle = '#a06c3a'; for (let b = 0; b < SW; b++) for (let i = 0; i < SW; i++){ const c = code(i, b); if (c >= 0 && map.deckY(c) > -900) g.fillRect(x0 + i/2 - .1, z0 + b/2 - .1, .7, .7); }
+    sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(small, x0, z0, x1 - x0, z1 - z0);
+    for (let b = 0; b < SZ; b++) for (let i = 0; i < SX; i++){ const c = code(i, b); if (c < 0) continue; if (ter[c] === 115){ g.fillStyle = '#cfa868'; g.fillRect(x0 + i/ST - .3, z0 + b/ST - .3, .6 + 1/ST, .6 + 1/ST); } }   // sentieri un po' più larghi: da così piccoli non si vedrebbero
+    g.fillStyle = '#a06c3a'; for (let b = 0; b < SZ; b++) for (let i = 0; i < SX; i++){ const c = code(i, b); if (c >= 0 && map.deckY(c) > -900) g.fillRect(x0 + i/ST - .1, z0 + b/ST - .1, .2 + 1/ST, .2 + 1/ST); }
     const at = (o, fn) => { g.save(); g.translate(o.x, o.z); g.rotate(-(o.rot || 0)*Math.PI/180); g.scale(o.scala, o.scala); fn(); g.restore(); };
     const rect = (x, z, w, h, col) => { g.fillStyle = col; g.fillRect(x, z, w, h); };
     for (const o of all('cespuglio')){ const r = .48*o.scala; for (const [w, col] of [[.35, '#2c5524'], [0, '#69a838']]) for (const [dx, dz] of [[-.75, .3], [.75, .3], [0, -.5]]) dot(o.x + dx*r, o.z + dz*r, r + w, col); dot(o.x - r*.2, o.z - r*.6, r*.45, '#93cc55'); }
@@ -4543,7 +4546,7 @@ function miniBake(){
     const near = (a, b) => { const px = s => s.c ? s.x : clamp(mid(a === s ? b : a)[0], s.x0, s.x1), pz = s => s.c ? s.z : clamp(mid(a === s ? b : a)[1], s.z0, s.z1);
       if (a.c || b.c) return Math.hypot(px(a) - px(b), pz(a) - pz(b)) < (a.c ? a.r : 0) + (b.c ? b.r : 0) + .6;
       return a.x0 < b.x1 + .6 && b.x0 < a.x1 + .6 && a.z0 < b.z1 + .6 && b.z0 < a.z1 + .6; };
-    const flat = list.filter(l => !l.w), todo = flat.filter(l => inside(l.s, B.x, B.z)); for (const l of todo) l.ok = true;
+    const flat = list.filter(l => !l.w), todo = flat.filter(l => inside(l.s, B.x, B.z)); for (const l of todo) l.ok = true; if (full) for (const l of flat) l.ok = true;
     while (todo.length){ const l = todo.pop(); for (const o of flat) if (!o.ok && (l.s.ramp || o.s.ramp || Math.abs(l.s.top - o.s.top) < 1.3) && near(l.s, o.s)){ o.ok = true; todo.push(o); } }
     g.lineJoin = 'round';
     for (const {s, w, ok} of list.filter(l => l.w || l.ok || (l.s.c && l.s.r > 2))){ if (w && s.c && !s.rail && s.r < .45 && s.top > 4){ dot(s.x, s.z, 1, '#2f6238'); continue; }
@@ -4552,7 +4555,8 @@ function miniBake(){
       const l = clamp(40 + s.top*1.6, 30, 56);
       g.fillStyle = w ? '#6b6259' : !ok ? '#2c2436' : s.c && s.r > 4 ? 'hsl(96 32% ' + l + '%)' : 'hsl(32 20% ' + (l + 12) + '%)'; g.fill(); }
   }
-  Object.assign(MINI, {pic:c, x0, z0, pins:miniPins()});
+  const out = {pic:c, x0, z0, x1, z1, PX, pins:miniPins()}; if (full) return out;
+  Object.assign(MINI, out);
 }
 function miniMap(){
   const now = performance.now(); if (now - MINI.last < 33) return; MINI.last = now;
@@ -5087,21 +5091,22 @@ $('#pmLDiario').addEventListener('click', e => { const b = e.target.closest('.pm
 
 // mappa: la stessa della minimappa, grande, da trascinare e ingrandire
 function pmMappa(){
-  if (!MINI.pic) miniBake();
-  if (!PM.mz || PM.mz.ch !== G.chapter) PM.mz = {ch:G.chapter, k:5};
-  PM.mz.x = B.x; PM.mz.z = B.z;
+  const box = $('#pmMappa');
+  if (!PM.full || PM.full.ch !== G.chapter){ PM.full = miniBake(true); PM.full.ch = G.chapter; }
+  const F = PM.full, fit = Math.min(box.clientWidth/(F.x1 - F.x0), box.clientHeight/(F.z1 - F.z0))*.96;
+  PM.mz = {ch:G.chapter, k:fit, min:fit, x:(F.x0 + F.x1)/2, z:(F.z0 + F.z1)/2};
   $('#pmLegenda').innerHTML = '<b>' + (G.chapter === 2 ? 'Il bosco oltre la Porta' : 'Le Rovine di Brann') + '</b><br>▲ ' + (HERO === 'brann' ? 'Brann' : 'Elarion') + ' · trascina per spostarti';
   pmMappaDraw();
 }
 function pmMappaDraw(){
   const box = $('#pmMappa'), cv = box.querySelector('canvas'), W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
-  if (!W || !MINI.pic) return;
+  const F = PM.full; if (!W || !F) return;
   if (cv.width !== Math.round(W*dpr)){ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
   const g = cv.getContext('2d'), k = PM.mz.k, cx = W/2, cy = H/2, sx = x => cx + (x - PM.mz.x)*k, sz = z => cy + (z - PM.mz.z)*k;
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = G.chapter === 2 ? (woodGround ? '#2e74a0' : '#26482f') : '#1b1226'; g.fillRect(0, 0, W, H);
-  g.imageSmoothingEnabled = true; g.drawImage(MINI.pic, sx(MINI.x0), sz(MINI.z0), MINI.pic.width/MINI.PX*k, MINI.pic.height/MINI.PX*k);
-  const pin = (x, z, ico, size) => { const s = size*.5; g.drawImage(miniIco(ico), sx(x) - s/2, sz(z) - s/2, s, s); };
-  for (const q of MINI.pins) pin(q[0], q[1], q[2], q[3]);
+  g.imageSmoothingEnabled = true; g.drawImage(F.pic, sx(F.x0), sz(F.z0), F.pic.width/F.PX*k, F.pic.height/F.PX*k);
+  const pin = (x, z, ico, size) => { if (k < 2.5 && size < 34) return; const s = Math.max(10, Math.min(size*.5, size*k/12)); g.drawImage(miniIco(ico), sx(x) - s/2, sz(z) - s/2, s, s); };
+  for (const q of F.pins) pin(q[0], q[1], q[2], q[3]);
   if (G.chapter === 1) for (const r of RUNES) pin(r.x, r.z, r.on ? 'runaAccesa' : 'runa', 42);
   for (const c of CHESTS) pin(c.x, c.z, c.st === 'open' ? 'aperto' : 'forziere', 44);
   g.save(); g.translate(sx(B.x), sz(B.z)); g.rotate(Math.PI - pl.rotation.y);
@@ -5112,8 +5117,8 @@ function pmMappaDraw(){
   box.addEventListener('pointerdown', e => { if (e.target.closest('#pmZoom')) return; md = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
   box.addEventListener('pointermove', e => { if (!md || !PM.mz) return; PM.mz.x -= (e.clientX - md[0])/PM.mz.k; PM.mz.z -= (e.clientY - md[1])/PM.mz.k; md = [e.clientX, e.clientY]; pmMappaDraw(); });
   box.addEventListener('pointerup', () => { md = null; }); box.addEventListener('pointercancel', () => { md = null; }); }
-$('#pmZPiu').addEventListener('click', () => { PM.mz.k = Math.min(16, PM.mz.k*1.4); pmMappaDraw(); sfx('clink', .4); });
-$('#pmZMeno').addEventListener('click', () => { PM.mz.k = Math.max(1.2, PM.mz.k/1.4); pmMappaDraw(); sfx('clink', .4); });
+$('#pmZPiu').addEventListener('click', () => { PM.mz.k = Math.min(Math.max(16, PM.mz.min*8), PM.mz.k*1.4); pmMappaDraw(); sfx('clink', .4); });
+$('#pmZMeno').addEventListener('click', () => { PM.mz.k = Math.max(PM.mz.min || 1, PM.mz.k/1.4); pmMappaDraw(); sfx('clink', .4); });
 
 // bestiario: i mostri del gioco, con cosa lasciano
 const PM_BEST = [
