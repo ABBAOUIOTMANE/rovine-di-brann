@@ -2371,11 +2371,8 @@ function buildWorld(){
   buildForest();
   // 1. spiazzo d'ingresso
   plateau(0, 0, 7.5, 0);
-  // statue del bestiario PRIMA di incontrare i mostri: bosco prima delle scale, balcone a metà ponte, balcone all'ultimo angolo
-  gobStatue(-2.4, FOREST_Y, 15.2, .6, 15.2, 'D');
   bridge(-1.6, 1.6, -18.2, -7.2, 0, {gap:{side:-1, a:-14.6, b:-10.8}});
   balcony(-1.6, -12.7, 0, 1.9);
-  gobStatue(-2.55, 0, -12.7, 0, -12.7, 'Dp');
   // 2. piazza della prima runa
   plateau(0, -25, 7.5, 0);
   // 3. ponte verso est, poi scalinata fino alla terrazza (nessun salto)
@@ -2389,7 +2386,6 @@ function buildWorld(){
   stairs(17.6, 26.9, -41.2, -38, 2.6, 3.6, 3, '-x');
   stairs(14.4, 17.6, -41.2, -38, 3.8, 3.8, 1, '-z', true);
   balcony(14.4, -39.6, 3.8, 1.9);                 // ultimo angolo prima della Porta
-  gobStatue(13.45, 3.8, -39.6, 16, -39.6, 'C');
   stairs(14.4, 17.6, -46.6, -41.2, 3.8, 3.8, 1, '-z');
   // 6. la Porta degli Antenati
   plateau(11, -53, 8.5, 3.8);
@@ -5004,10 +5000,7 @@ const BOOK_QUESTS = [
 ];
 const BOOK_LORE = [
   ['inizio', 'Il burrone dei padri', 'Un tempo i nani di Brann scavavano queste rupi. Poi la montagna tremò, i ponti caddero e il clan partì. Ora i goblin frugano tra le pietre, e Brann torna per riaccendere le rune dei suoi antenati.'],
-  ['statua-D', 'La statua del predone', 'Un avventuriero ha lasciato una statua di pietra prima delle scale: «Ne ho visto uno frugare tra le pietre. Quando mi ha sentito, aveva già un pugnale in ogni mano.»'],
   ['runa1', 'La runa della piazza', 'La runa della piazza si è accesa. Sotto la polvere c’era inciso il nome di un fabbro: chi l’ha scolpita sapeva che un giorno qualcuno sarebbe tornato.'],
-  ['statua-Dp', 'La statua del guardiano', 'A metà del ponte, sul balcone: «Lo scudo mi ha fermato tre volte. Al quarto colpo ha ceduto.»'],
-  ['statua-C', 'La statua del capitano', 'All’ultimo angolo prima della Porta: «Quando Grukk si è inginocchiato, l’ho creduto battuto. Poi ha dato un grido.»'],
   ['grukk', 'La caduta di Grukk', 'Grukk portava sulla pelle rune rubate. Quando è caduto, il forziere che custodiva conteneva questo libro.'],
   ['porta', 'Oltre la Porta', 'La Porta si è aperta. Le pagine che seguono sono ancora bianche.'],
 ];
@@ -5024,10 +5017,10 @@ function renderBook(tab){
   let h = '';
   if (tab === 'mostri'){
     for (const k in BESTIARY){ const b = BESTIARY[k], n = PROG.kills[k] || 0;
-      h += PROG.seen[k]
+      h += (PROG.seen[k] || n)
         ? row('<img src="tex/bestiario-' + b.file + '.framed.jpeg" alt="">', '<h3>' + b.name + '<small>rango ' + b.rank + '</small></h3>',
             '<p><b>Sconfitti:</b> ' + n + '</p><p><b>Capacità:</b> ' + b.skill + '</p><p><b>Consiglio:</b> ' + b.tip + '</p><p class="q">' + b.sign + '</p>')
-        : row('<div class="unk">?</div>', '<h3>???</h3>', '<p>Non ancora incontrato. Cerca la sua statua lungo il cammino.</p>', true); }
+        : row('<div class="unk">?</div>', '<h3>???</h3>', '<p>Non ancora sconfitto. Battine uno per scoprirlo.</p>', true); }
   } else if (tab === 'equipaggiamento'){
     for (const [slot, icon, name, empty] of BOOK_GEAR_SECTIONS){
       const catalog = GEAR[slot];
