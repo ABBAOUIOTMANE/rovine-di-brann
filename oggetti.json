@@ -1,1 +1,22 @@
-{}
+{
+ "ceppo-col-muschio": {
+  "nome": "Ceppo col muschio",
+  "file": "oggetto-ceppo-col-muschio.b64.txt",
+  "h": 0.95,
+  "lato": 0.95,
+  "rompibile": {
+   "colpi": 3,
+   "legno": 2
+  }
+ },
+ "ceppo-coi-funghi": {
+  "nome": "Ceppo coi funghi",
+  "file": "oggetto-ceppo-coi-funghi.b64.txt",
+  "h": 0.8,
+  "lato": 0.8,
+  "rompibile": {
+   "colpi": 3,
+   "legno": 2
+  }
+ }
+}

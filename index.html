@@ -2141,12 +2141,23 @@ function buildMapWoods(){
   const NEAR = 16, MID = 36, MAPLES = 6, BUSHES = 20, SIGHT = 120, slots = {}, dyn = []; let lastX = 1e9, lastZ = 0, growing = false, laying = true, paintX = 1e9, paintZ = 0, wallX = 1e9, wallZ = 0;   // quanti alberi e cespugli per ogni livello di dettaglio
   const bushes = map.all('cespuglio').filter(o => { const k = map.cell(o.x, o.z); return k < 0 || (ter[k] !== 115 && map.deckY(k) < -900); });   // niente cespugli in mezzo ai sentieri
   props('masso.b64.txt', 2.2, map.all('masso'), 'Massi del bosco');
-  props('tronco.b64.txt', 3.2, map.all('tronco'), 'Tronchi caduti');
+  // un modello per oggetto (pochi): si scuote ai colpi e sparisce in schegge, i muri se ne vanno con lui
+  const breakables = (file, len, list, name, walls, opt) => list.length && loadGlb(file, ({scene:model}) => {
+    model.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(model), size = box.getSize(new V3()), k = len/(opt.tall ? size.y : Math.max(size.x, size.y, size.z));
+    for (const o of list){
+      const g = new THREE.Group(), hold = new THREE.Group(), m = model.clone();
+      hold.scale.setScalar(k); hold.position.set(-(box.min.x + box.max.x)/2*k, -box.min.y*k, -(box.min.z + box.max.z)/2*k); hold.add(m); g.add(hold);
+      m.traverse(q => { if (q.isMesh){ q.castShadow = true; q.receiveShadow = true; } });
+      g.position.set(o.x, landY(o.x, o.z) - (opt.sink ?? .12)*o.scala, o.z); g.rotation.y = rad(o); g.scale.setScalar(o.scala); g.name = name; woods.add(g);
+      const n0 = SURF.length; walls(o);
+      BREAK.push({g, x:o.x, y:g.position.y, z:o.z, r:opt.r*o.scala, h:(opt.tall ? len : size.y*k)*o.scala, hp:opt.colpi, legno:opt.legno, surf:SURF.slice(n0), wob:0, die:0, s0:o.scala});
+    }
+  }, undefined, error => console.warn(name + ':', error));
+  breakables('tronco.b64.txt', 3.2, map.all('tronco'), 'Tronchi caduti', o => { for (const d of [-1.1, -.37, .37, 1.1]) wall(o, d*o.scala, .45*o.scala, 1.1*o.scala); }, {r:1.3, colpi:5, legno:4});
   props('cespuglio.b64.txt', 1.6, bushes.slice(0, BUSHES), 'Cespugli vicini', {lod:true, slot:'bushNear'});
   props('cespuglio-lod.b64.txt', 1.6, bushes.slice(BUSHES), 'Cespugli di sfondo', {lod:true, slot:'bushFar'});
   for (const o of map.all('masso')) wall(o, 0, .85*o.scala, o.scala);
-  for (const o of map.all('tronco')) for (const d of [-1.1, -.37, .37, 1.1]) wall(o, d*o.scala, .45*o.scala, 1.1*o.scala);
-  for (const id in WCAT){ const c = WCAT[id], list = map.all(id); props(c.file, c.h, list, c.nome, {whole:true, tall:true, sink:.02}); if (c.h > .4) for (const o of list) wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala); }
+  for (const id in WCAT){ const c = WCAT[id], list = map.all(id); if (c.rompibile){ breakables(c.file, c.h, list, c.nome, o => wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala), {tall:true, sink:.02, r:Math.max(.3, c.lato*.4), colpi:c.rompibile.colpi || 3, legno:c.rompibile.legno || 2}); continue; } props(c.file, c.h, list, c.nome, {whole:true, tall:true, sink:.02}); if (c.h > .4) for (const o of list) wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala); }
   const stones = map.all('sasso');
   if (stones.length){
     const mesh = new THREE.InstancedMesh(rockGeo, mat(TX.cliff, 1, 1, '#62634b'), stones.length);
@@ -3192,7 +3203,7 @@ const GOBDEF = {
   Dp: {file:'goblinDp.b64.txt', h:1.15, w:.88, hp:2, sp:1.7, dmg:15},   // 2 colpi andati a segno
   C:  {file:'goblinC2.b64.txt', h:2.8,  w:1, hp:20, sp:1.25, dmg:20},   // Grukk, Capo Goblin (boss rango C)
   P:  {file:'guardianoPigna.b64.txt', h:1.6, w:1, hp:8, sp:1.3, dmg:18}, // Guardiano Pigna: difende la capanna della riva (livello 2)
-  Q:  {file:'cavaliereQuercia.b64.txt', h:2.6, w:1, hp:10, sp:1.7, dmg:0}, // Cavaliere della Quercia: boss della radura, 10 ferite (vedi BOSS)
+  Q:  {file:'cavaliereQuercia.b64.txt', h:2.6, w:1, hp:5, sp:1.7, dmg:0}, // Cavaliere della Quercia: boss della radura, 5 ferite (vedi BOSS)
   R:  {file:'cavaliereRana.b64.txt', h:1.35, w:1, hp:6, sp:2.1, dmg:16}, // Cavaliere Rana: dorme sotto il ponte del bosco, lancia nella mano sinistra
 };
 // attacco su misura per chi non usa i colpi dei goblin: clip, durata (s), istanti dei colpi (s), portata extra
@@ -3462,6 +3473,7 @@ const ENEMY_DEF = [
   {t:'golem', x:11, z:-54, y:3.8}, {t:'shade', gk:'Dp', x:7, z:-51, y:3.8}, {t:'shade', gk:'Dp', x:15, z:-50, y:3.8},
 ];
 const ENT = [];
+const BREAK = [];   // ceppi e tronchi da rompere con l'ascia
 function buildDummy(){
   const mesh = new THREE.Group(), straw = std('#d5aa51'), rope = std('#835f32');
   const x = 2.4, y = FOREST_Y, z = 37.5, rad = .5;
@@ -3517,8 +3529,8 @@ function spawnFoe(d){
 
 /* ---------- Cavaliere della Quercia (boss della radura) ----------
    I colpi normali non lo feriscono: dopo BOSS.hits colpi resta stordito. Solo il colpo caricato su di lui stordito
-   gli toglie una ferita (10 in tutto). Dopo ogni ferita prende la mira e scatta: si para con lo scudo o si schiva. */
-const BOSS = {home:WOOD_BOSS, wounds:10, hits:6, hitsParried:3, stun:4.5, see:5.6, leash:11.5,
+   gli toglie una ferita (5 in tutto). Dopo ogni ferita prende la mira e scatta: si para con lo scudo o si schiva. */
+const BOSS = {home:WOOD_BOSS, wounds:5, hits:6, hitsParried:3, stun:4.5, see:5.6, leash:11.5,
   wind:1.05, lock:.3, fly:.7, dashR:1.75};
 const BOSS_ATK = [   // durata e istanti già rallentati (ts): si devono poter vedere arrivare
   {name:'slam',  ts:.78, hits:[1.05],      end:2.1, reach:2.75, cone:.75},
@@ -3694,7 +3706,8 @@ function startAttack(name){
   const aimYaw = joyWorld.m > .3 ? moveYaw() : B.face;
   const tgt = name === 'spin' ? null : nearestEnemy(HERO === 'elarion' ? 13 : 8, 0, 9);
   B.tgt = tgt;
-  if (tgt) B.face = Math.atan2(tgt.x - B.x, tgt.z - B.z); else B.face = aimYaw;
+  let wd = null; if (!tgt && name !== 'spin') for (const o of BREAK) if (o.hp > 0 && Math.abs(o.y - B.y) < 2 && Math.hypot(o.x - B.x, o.z - B.z) < o.r + 2.2 && (!wd || Math.hypot(o.x - B.x, o.z - B.z) < Math.hypot(wd.x - B.x, wd.z - B.z))) wd = o;   // niente nemici: punta il legno vicino
+  if (tgt) B.face = Math.atan2(tgt.x - B.x, tgt.z - B.z); else if (wd) B.face = Math.atan2(wd.x - B.x, wd.z - B.z); else B.face = aimYaw;
   B.state = name; B.stT = 0; B.hits = new Set(); B.win = -1; B.atkN = (B.atkN || 0) + 1;
   const H = HEROES[HERO], want = H.want[name] || 1;
   const clip = H.clip[name] || name;
@@ -3846,8 +3859,20 @@ function updBlades(dt){
   }
   for (let i=slashes.length-1;i>=0;i--){ const s = slashes[i]; s.t -= dt; s.m.material.opacity = Math.max(0, s.t/.25)*.55; s.m.scale.setScalar(1 + (.25 - s.t)); if (s.t <= 0){ scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); slashes.splice(i,1); } }
 }
+function hitWood(o, n){
+  o.hp -= n; o.wob = .4; sfx('chop', 1.15 + Math.random()*.25); hitStop(.05); G.shake = Math.max(G.shake, .12); buzz(15);
+  burst(o.x, o.y + o.h*.6, o.z, '#b98a5a', 10, 3.5, false, .35); burst(o.x, o.y + o.h*.6, o.z, '#6f9a3a', 4, 2.5, false, .3);
+  if (o.hp > 0) return;
+  o.die = .22; for (const sf of o.surf) sf.on = false; sfx('slam', 1.7); sfx('chop', .7); G.shake = Math.max(G.shake, .26); hitStop(.08); buzz([25, 20, 40]);
+  burst(o.x, o.y + o.h*.5, o.z, '#a5784c', 30, 5.5, false, .6); burst(o.x, o.y + .2, o.z, '#d8c0a0', 18, 3, false, .45); burst(o.x, o.y + o.h*.7, o.z, '#7fae45', 8, 2.5, true, .5);
+  prendiMat(new Array(o.legno).fill('legno'));
+}
+function updWood(o, dt){
+  if (o.die > 0){ o.die -= dt; const t = 1 - Math.max(0, o.die)/.22; o.g.scale.set(o.s0*(1 + t*.25), o.s0*(1 - t*.9), o.s0*(1 + t*.25)); if (o.die <= 0) o.g.visible = false; return; }
+  o.wob = Math.max(0, o.wob - dt); o.g.rotation.z = Math.sin(o.wob*45)*o.wob*.22; o.g.rotation.x = Math.cos(o.wob*38)*o.wob*.12;
+}
 function hurt(d, sx, sz, kind){
-  if (B.dead || B.inv > 0 || B.state === 'open' || B.state === 'push' || G.state !== 'play') return 'none';   // mentre apre o spinge non viene colpito
+  if (B.dead || B.inv > 0 || B.state === 'open' || B.state === 'push' || B.state === 'roll' || (B.state === 'dash' && B.stT < .2) || G.state !== 'play') return 'none';   // capriola e scatto: invulnerabile   // mentre apre o spinge non viene colpito
   const front = Math.abs(angDiff(Math.atan2(sx - B.x, sz - B.z), B.face)) < 1.4;
   if (B.state === 'block' && front && kind !== 'fall'){
     sfx('clang'); burst(B.x + Math.sin(B.face)*.6, B.y + 1, B.z + Math.cos(B.face)*.6, '#ffd27a', 8, 3); G.shake = .1; hitStop(.04); buzz(18);
@@ -3898,7 +3923,7 @@ canvas.addEventListener('pointerdown', e => {
   // tocco: metà sinistra = movimento, metà destra = colpi e gesti; striscia in alto = visuale
   if (e.pointerType !== 'mouse' && e.clientY > h*.18 && e.clientX < w*.5){
     if (joy.id === null){
-      joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = joy.m = 0;
+      joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = joy.m = 0; joy.t0 = performance.now();
       stickEl.hidden = false; stickEl.style.left = joy.ox + 'px'; stickEl.style.top = joy.oy + 'px'; knobEl.style.transform = '';
     }
   } else if (e.pointerType !== 'mouse' && e.clientY > h*.18){
@@ -3924,7 +3949,14 @@ canvas.addEventListener('pointermove', e => {
   }
 });
 const endPtr = e => {
-  if (e.pointerId === joy.id){ joy.id = null; joy.x = joy.y = joy.m = 0; stickEl.hidden = true; }
+  if (e.pointerId === joy.id){
+    // striscia veloce e lascia: a sinistra/destra = scatto, in giù = capriola all'indietro
+    const dx = e.clientX - joy.ox, dy = e.clientY - joy.oy, dur = performance.now() - (joy.t0 || 0);
+    if (e.type === 'pointerup' && G.state === 'play' && dur < 280 && Math.hypot(dx, dy) > 38){
+      if (Math.abs(dx) > Math.abs(dy)*1.2) rt.flick = dx < 0 ? 'l' : 'r'; else if (dy > Math.abs(dx)*1.2) rt.flick = 'd';
+    }
+    joy.id = null; joy.x = joy.y = joy.m = 0; stickEl.hidden = true;
+  }
   if (e.pointerId === dragId) dragId = null;
   if (e.pointerId === rt.id){
     if (e.type === 'pointerup' && G.state === 'play'){
@@ -4019,12 +4051,13 @@ function update(dt){
     G.chargedShown = true; return;
   }
   DUMMY.wobble = Math.max(0, DUMMY.wobble - dt);
+  for (const o of BREAK) if (o.wob > 0 || o.die > 0) updWood(o, dt);
   DUMMY.mesh.rotation.z = Math.sin(DUMMY.wobble*38)*DUMMY.wobble*.55;
   G.time += dt;
   const inp = {
     a: !!(keys.a || touch.a), j: false /* niente salto */, b: !!(keys.b || touch.b), s: !!(keys.s || touch.s),
   };
-  const quickTap = rt.tap, quickSpin = rt.spin; rt.tap = rt.spin = false;
+  const quickTap = rt.tap, quickSpin = rt.spin, flick = rt.flick; rt.tap = rt.spin = false; rt.flick = '';
   const jPress = inp.j && !prev.j, aPress = inp.a && !prev.a, aRel = quickTap || (!inp.a && prev.a), sPress = quickSpin || (inp.s && !prev.s);
   Object.assign(prev, inp);
   if (keys.q) camYaw += dt*2.2; if (keys.e) camYaw -= dt*2.2;
@@ -4054,6 +4087,13 @@ function update(dt){
     if (B.state === 'block' && !inp.b) B.state = 'move';
     if (B.state === 'block' && jPress && B.stT < .25){ startAttack('bash'); sfx('clang'); }
     if (B.state === 'taunt' && (jm > .2 || jPress || aPress || inp.b)) B.state = 'move';
+    if (B.dashCd > 0) B.dashCd -= dt;
+    if (flick && B.onGround && !(B.dashCd > 0) && (free || B.state === 'block' || B.state === 'combo')){
+      const fx2 = -Math.sin(camYaw), fz2 = -Math.cos(camYaw), rx2 = Math.cos(camYaw), rz2 = -Math.sin(camYaw);
+      if (flick === 'd'){ B.state = 'roll'; B.dashDir = {x:-fx2, z:-fz2}; B.dashCd = .55; play('jump', true, .06, .85); sfx('whoosh', .8); }
+      else { const sg = flick === 'l' ? -1 : 1; B.state = 'dash'; B.dashDir = {x:rx2*sg, z:rz2*sg}; B.dashSide = sg; B.dashCd = .3; play('jump', true, .05, 1.7); sfx('whoosh', 1.25); }
+      B.stT = 0; B.queued = false; B.win = -1; burst(B.x, B.y + .1, B.z, '#d8c8a8', 9, 2.6, false, .3);
+    }
 
     // movimento
     const canMove = B.state === 'move' || B.state === 'taunt';
@@ -4063,6 +4103,12 @@ function update(dt){
     else if (B.state === 'air'){ tx = jm > .2 ? joyWorld.x*speed*.7 : B.vx; tz = jm > .2 ? joyWorld.z*speed*.7 : B.vz; }
     const k = canMove || B.state === 'air' ? 1 : .6;
     B.vx += clamp(tx - B.vx, -acc*k, acc*k); B.vz += clamp(tz - B.vz, -acc*k, acc*k);
+    if (B.state === 'dash' || B.state === 'roll'){   // scatto di lato (0,24 s) o capriola all'indietro (0,5 s)
+      const T = B.state === 'dash' ? .24 : .5, t = Math.min(1, B.stT/T), v = (B.state === 'dash' ? 14 : 8.5)*Math.sqrt(1 - t);
+      B.vx = B.dashDir.x*v; B.vz = B.dashDir.z*v;
+      if (Math.random() < .5) burst(B.x, B.y + .05, B.z, '#cdbb98', 1, 1.2, false, .25);
+      if (t >= 1){ B.state = 'move'; B.stT = 0; B.airAnim = false; }
+    }
     if (canMove && jm > .15) B.face = moveYaw();
     if (B.onGround){ B.coyote = .1; B.jumps = 0; B.airAtk = 0; } else B.coyote -= dt;
     if (jPress && B.state !== 'block') B.jb = .14; else B.jb -= dt;
@@ -4142,6 +4188,13 @@ function update(dt){
           if (d > a.range + e.rad || e.y + e.h < B.y - 1 || e.y > B.y + 2.4) continue;
           if (d > e.rad + .6 && Math.abs(angDiff(Math.atan2(dx, dz), B.face)) > a.cone) continue;
           B.hits.add(e); hitEnt(e, a, B.x, B.z);
+        }
+        for (const o of BREAK){
+          if (o.hp <= 0 || B.hits.has(o)) continue;
+          const dx = o.x - B.x, dz = o.z - B.z, d = Math.hypot(dx, dz);
+          if (d > a.range + o.r || Math.abs(o.y - B.y) > 2) continue;
+          if (d > o.r + .6 && Math.abs(angDiff(Math.atan2(dx, dz), B.face)) > a.cone) continue;
+          B.hits.add(o); hitWood(o, B.state === 'chop' ? 3 : B.state === 'spin' ? 2 : 1);
         }
       });
       if (G.state !== 'play') return;
@@ -4646,11 +4699,15 @@ function miniMap(){
 }
 function render(dt){
   if (mixer) mixer.update(dt);
-  pl.position.set(B.x, B.y, B.z);
+  pl.position.set(B.x, B.y, B.z); pl.rotation.order = 'YXZ'; pl.rotation.x = 0;
+  if (B.state === 'roll'){   // capriola all'indietro attorno al centro del corpo
+    const t = Math.min(1, B.stT/.5), e2 = t*t*(3 - 2*t), a = -Math.PI*2*e2, c = .8, lz = -c*Math.sin(a), yw = pl.rotation.y;
+    pl.rotation.x = a; pl.position.x += Math.sin(yw)*lz; pl.position.z += Math.cos(yw)*lz; pl.position.y += c - c*Math.cos(a) + Math.sin(Math.PI*t)*.35;
+  } else if (B.state === 'dash') pl.position.y += Math.sin(Math.PI*Math.min(1, B.stT/.24))*.22;
   if (model){
     const turn = angDiff(B.face, pl.rotation.y), spd = Math.hypot(B.vx, B.vz);
     pl.rotation.y += turn*Math.min(1, dt*(B.state === 'move' ? 10 : 16));
-    pl.rotation.z += (clamp(-turn*spd*.045, -.16, .16)*(B.onGround ? 1 : .3) - pl.rotation.z)*Math.min(1, dt*8);   // si piega nelle curve
+    pl.rotation.z += ((B.state === 'dash' ? -.32*(B.dashDir.x*Math.cos(pl.rotation.y) - B.dashDir.z*Math.sin(pl.rotation.y)) : clamp(-turn*spd*.045, -.16, .16)*(B.onGround ? 1 : .3)) - pl.rotation.z)*Math.min(1, dt*(B.state === 'dash' ? 18 : 8));   // si piega nelle curve
     model.visible = G.state === 'gateReveal' || !(B.inv > 0 && !B.dead && Math.floor(G.time*16)%2);
   }
   const gTop = groundAt(B.x, B.z, B.y + .1); blob.visible = gTop !== null; if (gTop !== null){ blob.position.set(B.x, gTop + .03, B.z); blob.material.opacity = .35*clamp(1 - (B.y - gTop)/4, .2, 1); }
@@ -4983,6 +5040,7 @@ const MATS = {
   'pelle-rospo':{n:'Pelle di rospo', c:'#9a7048', chi:'Rospo con la mazza', d:'Spessa e piena di verruche, color fango.'},
   'lingua':     {n:'Lingua di rana', c:'#ff6fae', chi:'Rana veloce · Sciamana', d:'Lunga e appiccicosa: acchiappa tutto quello che tocca.'},
   'veleno':     {n:'Veleno di rana', c:'#3fa8ff', chi:'Rana veloce', d:'Blu vivo come la sua pelle. Maneggiare con cura.'},
+  'legno':      {n:'Legno', c:'#c9955c', chi:'Ceppi e tronchi del bosco', d:'Legna stagionata: si rompe con l’ascia. Servirà per costruire.'},
   'grasso':     {n:'Grasso di rana', c:'#f3ead2', chi:'Sciamana', d:'Bianco crema, quasi trasparente. Morbido e untuoso.'},
 };
 const BOTTINO = {R:['coscia', 'pelle-rana']};
@@ -4990,7 +5048,7 @@ PROG.mats = PROG.mats || {}; PROG.potere = PROG.potere || 'giro';
 function prendiMat(l){
   if (HERO !== 'brann') return;
   for (const k of l) PROG.mats[k] = (PROG.mats[k] || 0) + 1;
-  saveProg(); toast('Hai preso: ' + l.map(k => MATS[k].n).join(' e ')); sfx('coin', 1.3);
+  saveProg(); const cnt = {}; for (const k of l) cnt[k] = (cnt[k] || 0) + 1; toast('Hai preso: ' + Object.keys(cnt).map(k => (cnt[k] > 1 ? cnt[k] + ' × ' : '') + MATS[k].n).join(' e ')); sfx('coin', 1.3);
 }
 const AX_IMG = {base:'tex/ascia-brann.png', boscaiolo:'tex/ascia-comune.png', grukk:null};
 const AX_INFO = {base:['Ascia a due lame', 'L’ascia del clan, forgiata nelle rupi dei padri. Pesante, ma ogni colpo conta.'],
@@ -5197,7 +5255,7 @@ const PM_BEST = [
   {k:'D', img:'tex/bestiario-goblin.framed.jpeg', dove:'Le Rovine'}, {k:'Dp', img:'tex/bestiario-scudiero.framed.jpeg', dove:'Le Rovine · il ponte'}, {k:'C', img:'tex/bestiario-grukk.framed.jpeg', dove:'Le Rovine · la Porta'},
   {k:'P', img:'tex/bestiario-pigna.jpg', dove:'Il bosco · la capanna della riva', n:'Guardiano Pigna', d:'Difende la capanna della riva. Sotto le scaglie di pigna non si capisce dove finisca il legno.'},
   {k:'R', img:'tex/bestiario-rana.jpg', dove:'Il bosco · sotto il ponte', n:'Cavaliere Rana', d:'Dorme sotto il ponte del bosco. Combatte con una lancia nella mano sinistra.'},
-  {k:'Q', img:'tex/bestiario-quercia.jpg', dove:'Il bosco · la radura', n:'Cavaliere della Quercia', r:'boss', d:'Il guardiano della radura. Lo ferisce solo il colpo caricato: servono dieci ferite per abbatterlo.'},
+  {k:'Q', img:'tex/bestiario-quercia.jpg', dove:'Il bosco · la radura', n:'Cavaliere della Quercia', r:'boss', d:'Il guardiano della radura. Lo ferisce solo il colpo caricato: servono cinque ferite per abbatterlo.'},
 ];
 function pmBest(){
   $('#pmGBest').innerHTML = PM_BEST.map((b, i) => '<button class="pmCel' + (i === PM.bSel ? ' sel' : '') + (PROG.seen[b.k] ? '' : ' unk') + '" data-i="' + i + '">' +
@@ -5231,7 +5289,7 @@ function frame(now){
   render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'pause' && PM.cam ? cameraDt : 0);
   requestAnimationFrame(frame);
 }
-if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
+if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, BREAK, PROG, rt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
   step:(n, dt) => { for (let i=0;i<n;i++){ update(dt || 1/60); render(dt || 1/60); } return {x:+B.x.toFixed(2), y:+B.y.toFixed(2), z:+B.z.toFixed(2), hp:B.hp, st:B.state, runes:G.runes}; },
   setYaw:v => { camYaw = v; }};
 requestAnimationFrame(frame);
