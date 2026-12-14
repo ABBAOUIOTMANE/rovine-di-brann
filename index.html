@@ -510,7 +510,7 @@ body.qk #hint,body.qk #training,body.qk #bossbar{visibility:hidden}
     </div>
     <p id="homeHint">Scegli il tuo eroe</p>
     <div id="homeBar" role="group" aria-label="Scegli l'eroe e gioca">
-      <button class="hero on" data-h="brann"><b>Brann</b><span>Nano guerriero · ascia e scudo</span></button>
+      <button class="hero on" data-h="brann"><b>Brann</b><span>Il ragazzo · pugnale delle origini</span></button>
       <button class="btn" id="play" disabled>Carico Brann…</button>
       <button class="hero" data-h="elarion"><b>Elarion</b><span>Mago · magia a distanza</span></button>
     </div>
@@ -2593,12 +2593,14 @@ const B = {x:0, y:0, z:4, vx:0, vy:0, vz:0, face:Math.PI, onGround:false, coyote
   state:'move', stT:0, dead:false, inv:0, hits:new Set(), spinCd:0, atkHeld:0, atkUsed:false, idleT:0, airAnim:false, win:-1, queued:false, safe:{x:0, y:0, z:4}};
 
 // toglie lo spostamento del bacino: con ref (x,z del bacino nella posa da fermo) ogni animazione resta sul posto, niente passi indietro
-const hipsXZ = clip => { const t = clip && clip.tracks.find(t => t.name.endsWith('.position') && /hips|pelvis|root/i.test(t.name)); return t ? [t.values[0], t.values[2]] : null; };
-function fixRoot(clip, ref){
+const hipsXZ = (clip, f = 2) => { const t = clip && clip.tracks.find(t => t.name.endsWith('.position') && /hips|pelvis|root/i.test(t.name)); return t ? [t.values[0], t.values[f]] : null; };
+// f = indice dell'asse "avanti" del bacino: 2 di solito, 1 se lo scheletro è ruotato (il ragazzo, esportato da Blender)
+function fixRoot(clip, ref, f = 2){
+  const u = f === 2 ? 1 : 2;   // asse verticale
   for (const t of clip.tracks){
     if (!t.name.endsWith('.position') || !/hips|pelvis|root/i.test(t.name)) continue;
-    const v = t.values, x0 = ref ? ref[0] : v[0], y0 = v[1], z0 = ref ? ref[1] : v[2];
-    for (let i=0;i<v.length;i+=3){ v[i] = x0; v[i+2] = z0; if (clip.name === 'jump') v[i+1] = y0; }
+    const v = t.values, x0 = ref ? ref[0] : v[0], y0 = v[u], z0 = ref ? ref[1] : v[f];
+    for (let i=0;i<v.length;i+=3){ v[i] = x0; v[i+f] = z0; if (clip.name === 'jump') v[i+u] = y0; }
   }
 }
 function play(name, once, fade, ts){
@@ -2895,7 +2897,7 @@ function setAxe(id){
   PROG.axe = id; saveProg();
   const old = WEAP.axe, p = old.parent, nw = id === 'grukk' ? mkAxeGrukk() : mkAxe();
   if (p){ p.add(nw); nw.position.copy(old.position); nw.rotation.copy(old.rotation); nw.scale.copy(old.scale); p.remove(old); }
-  WEAP.axe = nw; $('#axeBtn').textContent = 'Ascia: ' + AXES[id].name;
+  WEAP.axe = nw; if (WEAP.dagger) nw.visible = false; $('#axeBtn').textContent = 'Ascia: ' + AXES[id].name;
 }
 function mkAxe(){
   const g = new THREE.Group();
@@ -2933,6 +2935,16 @@ function attachWeapons(root){
   put(WEAP.axe, rh, WEAP.axePos, WEAP.axeRot); put(WEAP.shield, lh || la, WEAP.shieldPos, WEAP.shieldRot);
 }
 const loader = new THREE.GLTFLoader();
+/* Il ragazzo: il pugnale delle origini stretto nel pugno destro (ascia e scudo restano nascosti: contano solo per le statistiche) */
+function attachDagger(m){
+  WEAP.axe.visible = false; WEAP.shield.visible = false;
+  const rh = findBone(m, /righthand$/); if (!rh) return;
+  loadGlb('pugnale.b64.txt', ({scene:d}) => {
+    d.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
+    m.updateMatrixWorld(true); const v = new THREE.Vector3(); rh.getWorldScale(v); const k = m.scale.x/v.x;
+    d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); rh.add(d); WEAP.dagger = d;
+  });
+}
 function loadGlb(file, onLoad, onProg, onErr){
   const fl = new THREE.FileLoader(); fl.setResponseType('text');
   fl.load(file, txt => { try { const bin = atob(txt.trim()), u = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); loader.parse(u.buffer, '', onLoad, onErr); } catch(e){ onErr(e); } }, onProg, onErr);
@@ -3065,8 +3077,8 @@ function mkStaff(){
   return g;
 }
 const HEROES = {
-  brann:  {name:'Brann', file:'brann.b64.txt', h:1.4, hp:100, speed:4.65, btn:['ASCIA','SCUDO','GIRO'],
-           want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'combo', cbash:'bash', fin:'chop'}},
+  brann:  {name:'Brann', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.03, 3.73], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
+           want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'salto', spin:'combo2', bash:'block', cbash:'combo2', fin:'chop'}},
   elarion:{name:'Elarion', file:'elarion.b64.txt', h:1.78, hp:85, speed:6.6, btn:['MAGIA','BARRIERA','NOVA'],
            want:{combo:.85, chop:1.35, spin:1.25, bash:.8, air:.6}, clip:{air:'combo', bash:'cast2'}},
 };
@@ -3088,17 +3100,18 @@ function loadHero(id, done, quiet){
     const sc = H.h/((top - bot) || 1);
     m.scale.setScalar(sc); m.position.y = -bot*sc;
     let staff = null;
-    if (id === 'brann') attachWeapons(m);
+    if (id === 'brann'){ attachWeapons(m); attachDagger(m); }
     else {
       staff = mkStaff(); const rh = findBone(m, /right.?hand$|hand.?r$|righthand/);
       if (rh){ rh.add(staff); rh.updateWorldMatrix(true, false); const ws = new THREE.Vector3(); rh.getWorldScale(ws);
         staff.scale.setScalar(1/ws.x); staff.rotation.set(Math.PI/2 + .25, 0, 0); staff.position.set(0, .06/ws.x, 0); }
     }
-    const mx = new THREE.AnimationMixer(m), acts = {}, ref = hipsXZ(g.animations.find(c => c.name === 'idle'));
-    for (const clip of g.animations){ fixRoot(clip, ref); acts[clip.name] = mx.clipAction(clip); }
+    const hb = findBone(m, /hips/), fw = hb && hb.parent && Math.abs(hb.parent.rotation.x) > 1 ? 1 : 2;
+    const mx = new THREE.AnimationMixer(m), acts = {}, ref = hipsXZ(g.animations.find(c => c.name === 'idle'), fw);
+    for (const clip of g.animations){ fixRoot(clip, ref, fw); acts[clip.name] = mx.clipAction(clip); }
     HD[id] = {model:m, mixer:mx, actions:acts, staff};
     // azioni in più (Meshy, stesso scheletro): collect = apre il forziere, push = spinge la porta
-    if (id === 'brann') new THREE.FileLoader().load('brannAzioni.json', txt => { try {
+    if (id === 'brann' && H.file === 'brann.b64.txt') new THREE.FileLoader().load('brannAzioni.json', txt => { try {
       for (const j of JSON.parse(txt)){ const c = THREE.AnimationClip.parse(j); fixRoot(c, ref); acts[c.name] = mx.clipAction(c); if (mixer === mx) actions[c.name] = acts[c.name]; }
     } catch(e){ console.warn('azioni Brann', e); } });
     const w = HWAIT[id]; delete HWAIT[id]; w.forEach(f => f());
@@ -4238,7 +4251,7 @@ function update(dt){
       else {
         B.airAnim = false;
         const sp = Math.hypot(B.vx, B.vz);
-        if (sp > .7){ const w = actions.walk && (curAct === actions.walk ? sp < 3 : sp < 2.4); play(w ? 'walk' : 'run', false, .28, w ? clamp(sp/2.2, .75, 1.3) : clamp(sp/5.4, .75, 1.2)); B.idleT = 0; }
+        if (sp > .7){ const P = HEROES[HERO].passo; if (P){ const g = curAct === actions.walk ? (sp < 2 ? 0 : sp < 3.3 ? 1 : 2) : curAct === actions.sprint ? (sp < 1.8 ? 0 : sp < 3.1 ? 1 : 2) : (sp < 1.8 ? 0 : sp < 3.3 ? 1 : 2), n = ['walk', 'run', 'sprint'][g]; play(n, false, .25, clamp(sp/P[g], .55, 1.6)); } else { const w = actions.walk && (curAct === actions.walk ? sp < 3 : sp < 2.4); play(w ? 'walk' : 'run', false, .28, w ? clamp(sp/2.2, .75, 1.3) : clamp(sp/5.4, .75, 1.2)); } B.idleT = 0; }
         else { play('idle', false, .3); B.idleT += dt; if (B.idleT > 8){ B.idleT = 0; B.state = 'taunt'; play('taunt', true, .25); } }
       }
     }
@@ -5463,7 +5476,7 @@ function tkCarica(){
       sp.matrixWorld.clone().invert().multiply(grp.matrixWorld.clone().multiply(M)).decompose(h.position, h.quaternion, h.scale);
     }, null, err => console.warn('arco arciere', err));
   }, null, err => console.warn('arciere', err));
-  new THREE.FileLoader().load('brannParla.json', txt => { try {   // gesti di Brann per i dialoghi (stesso scheletro)
+  if (HEROES.brann.file === 'brann.b64.txt') new THREE.FileLoader().load('brannParla.json', txt => { try {   // gesti di Brann per i dialoghi (stesso scheletro)
     const hd = HD.brann; if (!hd) return; const idle = hd.actions.idle && hd.actions.idle.getClip(), ref = idle ? hipsXZ(idle) : undefined;
     for (const j of JSON.parse(txt)){ const c = THREE.AnimationClip.parse(j); fixRoot(c, ref); hd.actions[c.name] = hd.mixer.clipAction(c); if (mixer === hd.mixer) actions[c.name] = hd.actions[c.name]; }
   } catch(e){ console.warn('gesti Brann', e); } });
