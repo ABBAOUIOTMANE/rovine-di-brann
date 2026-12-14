@@ -2945,6 +2945,28 @@ function attachDagger(m){
     d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); rh.add(d); WEAP.dagger = d;
   });
 }
+// famiglio di Nael: axolotl-drago di 20 cm seduto sulla spalla sinistra (segue le ossa della spalla)
+const FAM = {m:null, mx:null, sh:null, arm:null, rs:null};
+function attachFamiglio(m){
+  FAM.sh = findBone(m, /leftshoulder$/); FAM.arm = findBone(m, /leftarm$/); FAM.rs = findBone(m, /rightshoulder$/);
+  if (FAM.m) return;
+  loadGlb('famiglio.b64.txt', g => {
+    const f = g.scene; let hh = 1;
+    f.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } if (o.isSkinnedMesh){ o.geometry.computeBoundingBox(); hh = o.geometry.boundingBox.max.y - o.geometry.boundingBox.min.y; } });
+    f.scale.setScalar(.20/hh); pl.add(f); FAM.m = f; FAM.mx = new THREE.AnimationMixer(f); FAM.clips = g.animations;
+    const c = g.animations.find(a => a.name === 'spalla'); if (c) FAM.mx.clipAction(c).play();
+  }, undefined, e => console.warn('famiglio', e));
+}
+const _fv = new THREE.Vector3(), _fw = new THREE.Vector3(), _fq = new THREE.Vector3();
+function famUpdate(dt){
+  const f = FAM.m; if (!f) return;
+  f.visible = HERO === 'brann' && !!FAM.arm && model === HD.brann?.model; if (!f.visible) return;
+  FAM.mx.update(dt); pl.updateMatrixWorld(true);
+  FAM.sh.getWorldPosition(_fv); FAM.rs.getWorldPosition(_fq); FAM.arm.getWorldPosition(_fw);
+  const lx = _fv.x - _fq.x, lz = _fv.z - _fq.z;
+  _fw.lerp(_fv, .2); _fw.y += .092; pl.worldToLocal(_fw); f.position.copy(_fw);
+  f.rotation.y = Math.atan2(-lz, lx) - pl.rotation.y;
+}
 function loadGlb(file, onLoad, onProg, onErr){
   const fl = new THREE.FileLoader(); fl.setResponseType('text');
   fl.load(file, txt => { try { const bin = atob(txt.trim()), u = new Uint8Array(bin.length); for (let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); loader.parse(u.buffer, '', onLoad, onErr); } catch(e){ onErr(e); } }, onProg, onErr);
@@ -3077,7 +3099,7 @@ function mkStaff(){
   return g;
 }
 const HEROES = {
-  brann:  {name:'Nael', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.03, 3.73], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
+  brann:  {name:'Nael', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.44, 4.57], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
            want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'salto', spin:'combo2', bash:'block', cbash:'combo2', fin:'chop'}},
   elarion:{name:'Elarion', file:'elarion.b64.txt', h:1.78, hp:85, speed:6.6, btn:['MAGIA','BARRIERA','NOVA'],
            want:{combo:.85, chop:1.35, spin:1.25, bash:.8, air:.6}, clip:{air:'combo', bash:'cast2'}},
@@ -3100,7 +3122,7 @@ function loadHero(id, done, quiet){
     const sc = H.h/((top - bot) || 1);
     m.scale.setScalar(sc); m.position.y = -bot*sc;
     let staff = null;
-    if (id === 'brann'){ attachWeapons(m); attachDagger(m); }
+    if (id === 'brann'){ attachWeapons(m); attachDagger(m); attachFamiglio(m); }
     else {
       staff = mkStaff(); const rh = findBone(m, /right.?hand$|hand.?r$|righthand/);
       if (rh){ rh.add(staff); rh.updateWorldMatrix(true, false); const ws = new THREE.Vector3(); rh.getWorldScale(ws);
@@ -4877,6 +4899,7 @@ function render(dt){
   R.render(scene, cam);
 
   if (G.flash > 0) G.flash -= dt;
+  famUpdate(dt);
   $('#flash').style.opacity = Math.max(0, G.flash)*.9;
   if (G.state === 'play' || G.state === 'pause'){
     $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%'; cuori(); potereCd();
