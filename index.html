@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Le Rovine di Brann</title>
-<meta name="claude:search" content="Le Rovine di Brann: a third-person 3D action game for phones held sideways, in Italian. The player guides a dwarf warrior or a mage through ruins and then a large forest, fighting goblins, opening chests and facing a knight boss. Low-poly fantasy adventure with touch controls.">
+<title>Son of the Moon</title>
+<meta name="claude:search" content="Son of the Moon: a third-person 3D action game for phones held sideways, in Italian. The player guides Nael, a young foundling with a dagger, or a mage through ruins and then a large forest, fighting goblins, opening chests and facing a knight boss. Low-poly fantasy adventure with touch controls.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Alegreya:ital,wght@0,500;0,700;0,800;1,500&family=Alegreya+SC:wght@700;800&family=Rubik:wght@500;700&family=Grenze+Gotisch:wght@800&family=Almendra:ital,wght@0,700;1,400&family=Almendra+SC&family=Noto+Sans+Runic&display=swap">
 <style>
@@ -448,7 +448,7 @@ body.qk #hint,body.qk #training,body.qk #bossbar{visibility:hidden}
 </style>
 </head>
 <body>
-<div id="rotate"><div class="ph"></div>Gira il telefono in orizzontale<small>Le Rovine di Brann si gioca col telefono girato</small></div>
+<div id="rotate"><div class="ph"></div>Gira il telefono in orizzontale<small>Son of the Moon si gioca col telefono girato</small></div>
 <div id="wrap">
   <canvas id="gl" aria-label="Gioco 3D"></canvas>
   <div id="vig"></div>
@@ -499,19 +499,19 @@ body.qk #hint,body.qk #training,body.qk #bossbar{visibility:hidden}
 
   <div class="ov" id="menu">
     <div id="homeTop">
-      <div class="hbadge" aria-label="Livello di Brann"><b id="hLvl">0</b><i><span id="hXp"></span></i></div>
+      <div class="hbadge" aria-label="Livello di Nael"><b id="hLvl">0</b><i><span id="hXp"></span></i></div>
       <div class="hpill" id="hCoins">🪙 0</div>
       <button class="bookBtn" id="bookHome" hidden aria-label="Apri il Libro degli Antenati"><img src="tex/libro-antenati.png" alt=""><span>Libro</span></button>
     </div>
     <div id="homeTitle">
       <p class="eyebrow">Il burrone dei padri</p>
-      <h1>Le Rovine di Brann</h1>
+      <h1>Son of the Moon</h1>
       <p class="lead" id="menuLead">Accendi la runa nella piazza e sconfiggi Grukk per aprire la Porta degli Antenati.</p>
     </div>
     <p id="homeHint">Scegli il tuo eroe</p>
     <div id="homeBar" role="group" aria-label="Scegli l'eroe e gioca">
-      <button class="hero on" data-h="brann"><b>Brann</b><span>Il ragazzo · pugnale delle origini</span></button>
-      <button class="btn" id="play" disabled>Carico Brann…</button>
+      <button class="hero on" data-h="brann"><b>Nael</b><span>Il ragazzo · pugnale delle origini</span></button>
+      <button class="btn" id="play" disabled>Carico Nael…</button>
       <button class="hero" data-h="elarion"><b>Elarion</b><span>Mago · magia a distanza</span></button>
     </div>
     <p class="small" id="ctrl" hidden></p>
@@ -3077,7 +3077,7 @@ function mkStaff(){
   return g;
 }
 const HEROES = {
-  brann:  {name:'Brann', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.03, 3.73], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
+  brann:  {name:'Nael', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.03, 3.73], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
            want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'salto', spin:'combo2', bash:'block', cbash:'combo2', fin:'chop'}},
   elarion:{name:'Elarion', file:'elarion.b64.txt', h:1.78, hp:85, speed:6.6, btn:['MAGIA','BARRIERA','NOVA'],
            want:{combo:.85, chop:1.35, spin:1.25, bash:.8, air:.6}, clip:{air:'combo', bash:'cast2'}},
@@ -4229,14 +4229,14 @@ function update(dt){
     unstick(dt, jm);
     if (!wasGround && B.onGround){
       const drop = (B.fallTop ?? B.y) - B.y;
-      if (drop > 6.5){ G.shake = .6; G.flash = .5; hitStop(.11); buzz([90, 40, 160]); sfx('thud'); B.hp = 0; killBrann('fall'); toast('Brann è caduto da troppo in alto'); }
+      if (drop > 6.5){ G.shake = .6; G.flash = .5; hitStop(.11); buzz([90, 40, 160]); sfx('thud'); B.hp = 0; killBrann('fall'); toast('Nael è caduto da troppo in alto'); }
       else { burst(B.x, B.y + .05, B.z, '#c9b0d6', drop > 2.5 ? 12 : 6, 2.5, false, .3); if (drop > 2.5){ G.shake = Math.max(G.shake, .18); sfx('thud', 1.4); } }
     }
     B.fallTop = B.onGround ? B.y : Math.max(B.fallTop ?? B.y, B.y);
     // acqua: Brann non sa nuotare
     if (woodGround && !B.dead){ const w = woodGround.water(B.x, B.z), gg = groundAt(B.x, B.z, B.y + .3);
       if (w !== null && gg === null && B.y < w + .15){ B.waterY = w; B.y = Math.min(B.y, w); B.vy = 0; B.hp = 0; G.flash = .3; buzz([60, 40, 60]); sfx('splash'); sfx('splash', .6);
-        burst(B.x, w + .1, B.z, '#e8f6ff', 26, 4.5, false, .5); burst(B.x, w + .1, B.z, '#9fd0e6', 12, 2.5, true, .6); killBrann('drown'); toast('Brann non sa nuotare'); } }
+        burst(B.x, w + .1, B.z, '#e8f6ff', 26, 4.5, false, .5); burst(B.x, w + .1, B.z, '#9fd0e6', 12, 2.5, true, .6); killBrann('drown'); toast('Nael non sa nuotare'); } }
     if (B.onGround && B.state !== 'hit' && !blocked(B.x, B.z, B.y, .35) && Math.abs(G.time - (B.safeT || 0)) > .3){ B.safe = {x:B.x, y:B.y, z:B.z}; B.safeT = G.time; }
     if (G.chapter === 2 && !G.woodCheckpoint && B.onGround && (woodGround ? woodGround.has('salvataggio') && Math.hypot(B.x - WOOD_CLEARING.x, B.z - WOOD_CLEARING.z) < 4.5 && Math.abs(B.y - WOOD_CLEARING.y) < 1.5 : Math.abs(B.y - WOOD_CLEARING.y) < .25 && B.z <= -34)){
       G.woodCheckpoint = true;
@@ -4316,7 +4316,7 @@ function update(dt){
       if (chg){ const k = B.state === 'chop' ? 1 + B.stT*1.5 : Math.min(1, B.atkHeld/.32); CHG.scale.setScalar(.5 + k*.7); CHG.material.opacity = .55 + .35*Math.sin(G.time*28);
         if (Math.random() < .35) burst(B.x + rnd(-.3,.3), B.y + 2.2, B.z + rnd(-.3,.3), '#ffd27a', 1, .8, true, .2); } }
     // caduta nel burrone: perde vita e riparte dall'ultimo punto sicuro
-    if (!B.dead && B.y < (woodGround ? B.safe.y - 8 : -9)){ B.hp = 0; G.flash = .4; G.shake = .4; sfx('thud'); killBrann('void'); toast('Brann è precipitato'); }
+    if (!B.dead && B.y < (woodGround ? B.safe.y - 8 : -9)){ B.hp = 0; G.flash = .4; G.shake = .4; sfx('thud'); killBrann('void'); toast('Nael è precipitato'); }
     // rune
     if (G.chapter === 2) for (const w of WSTONES) updateGermoglio(w, Math.hypot(B.x - w.x, B.z - w.z), Math.abs(B.y - w.y));
     if (G.chapter === 1) for (let i=0;i<RUNES.length;i++){
@@ -4934,7 +4934,7 @@ const LESSONS = {
   guard: ['Scudo e guardia',
     'Scorri a sinistra sulla metà destra e tieni il dito premuto per alzare lo scudo. Scorri in su per fare un giro.',
     'Tieni premuto C, K o Maiusc sinistro per alzare lo scudo. Premi V o L per fare un giro.',
-    ' Il Guardiano para tre colpi semplici di fronte. Il quarto passa. Con Brann, un colpo caricato spezza lo scudo e lo abbatte subito. Il goblin comune colpisce due volte: tieni lo scudo alzato fino al secondo colpo.'],
+    ' Il Guardiano para tre colpi semplici di fronte. Il quarto passa. Con Nael, un colpo caricato spezza lo scudo e lo abbatte subito. Il goblin comune colpisce due volte: tieni lo scudo alzato fino al secondo colpo.'],
   warning: ['Segnali degli attacchi potenti', 'Gli attacchi più potenti spesso si annunciano. Quando Grukk disegna un cerchio viola a terra, esci dal cerchio prima dello schianto.'],
   chest: ['Forzieri e rarità', 'Ne troverai altri lungo il cammino. Più temibile è il nemico, più preziosi possono essere i premi. Le rarità sono Comune, Non comune, Raro, Leggendario e Unico. Ogni rarità ha un rango: C, B o A, dal più basso al più alto.'],
   gate: ['La Porta', 'Con la runa della piazza accesa e Grukk sconfitto, premi APRI alla Porta degli Antenati. Oltre quella soglia comincia il tuo vero viaggio.'],
@@ -5012,7 +5012,7 @@ const BOOK_QUESTS = [
   ['porta', 'Apri la Porta degli Antenati', 'Con la runa della piazza accesa e Grukk sconfitto.'],
 ];
 const BOOK_LORE = [
-  ['inizio', 'Il burrone dei padri', 'Un tempo i nani di Brann scavavano queste rupi. Poi la montagna tremò, i ponti caddero e il clan partì. Ora i goblin frugano tra le pietre, e Brann torna per riaccendere le rune dei suoi antenati.'],
+  ['inizio', 'Il burrone dei padri', 'Un tempo i nani di Brann scavavano queste rupi. Poi la montagna tremò, i ponti caddero e il clan partì. Ora i goblin frugano tra le pietre, e Nael arriva per riaccendere le antiche rune.'],
   ['runa1', 'La runa della piazza', 'La runa della piazza si è accesa. Sotto la polvere c’era inciso il nome di un fabbro: chi l’ha scolpita sapeva che un giorno qualcuno sarebbe tornato.'],
   ['grukk', 'La caduta di Grukk', 'Grukk portava sulla pelle rune rubate. Quando è caduto, il forziere che custodiva conteneva questo libro.'],
   ['porta', 'Oltre la Porta', 'La Porta si è aperta. Le pagine che seguono sono ancora bianche.'],
@@ -5184,7 +5184,7 @@ function cuori(){
 
 // ---- 2 e 4: potere scelto (scorri in su) e ruota dei poteri ----
 const POTERI = [
-  {k:'giro', n:'Giro', d:'Scorri in su: Brann ruota con l’ascia e colpisce tutto intorno.', ic:IC.giro},
+  {k:'giro', n:'Giro', d:'Scorri in su: Nael ruota col pugnale e colpisce tutto intorno.', ic:IC.giro},
   {k:'carica', n:'Colpo caricato', d:'Scorri in su: parte subito il colpo caricato, che sfonda gli scudi.', ic:IC.carica},
   {k:'x1', n:'Da scoprire', d:'Un potere nascosto nelle rovine.', ic:IC.chiuso, chiuso:1},
   {k:'x2', n:'Da scoprire', d:'Un potere nascosto nel bosco.', ic:IC.chiuso, chiuso:1},
@@ -5274,7 +5274,7 @@ const PM_VUOTO = {armi:'Nessuna arma.', scudi:'Nessuno scudo.', vestiti:'Nessun 
   materiali:'Nessun materiale. Le rane del bosco lasciano pezzi utili per pozioni e utensili.', chiave:'Nessun oggetto chiave.'};
 function pmInv(){
   document.querySelectorAll('.pmSt').forEach(b => b.classList.toggle('on', b.dataset.c === PM.cat)); $('#pmSottoNome').textContent = PM_CAT[PM.cat];
-  $('#pmEroe').textContent = HERO === 'brann' ? 'Brann' : 'Elarion';
+  $('#pmEroe').textContent = HERO === 'brann' ? 'Nael' : 'Elarion';
   const V = pmVoci(); if (PM.sel >= V.length) PM.sel = 0; let h = '';
   for (let i = 0; i < 12; i++){ const o = V[i];
     if (!o){ h += '<div class="pmCel vuota"></div>'; continue; }
@@ -5336,7 +5336,7 @@ function pmMappa(){
   if (!PM.full || PM.full.ch !== G.chapter){ PM.full = miniBake(true); PM.full.ch = G.chapter; }
   const F = PM.full, fit = Math.min(box.clientWidth/(F.x1 - F.x0), box.clientHeight/(F.z1 - F.z0))*.96;
   PM.mz = {ch:G.chapter, k:fit, min:fit, x:(F.x0 + F.x1)/2, z:(F.z0 + F.z1)/2};
-  $('#pmLegenda').innerHTML = '<b>' + (G.chapter === 2 ? 'Il bosco oltre la Porta' : 'Le Rovine di Brann') + '</b><br>▲ ' + (HERO === 'brann' ? 'Brann' : 'Elarion') + ' · trascina per spostarti';
+  $('#pmLegenda').innerHTML = '<b>' + (G.chapter === 2 ? 'Il bosco oltre la Porta' : 'Le Rovine di Brann') + '</b><br>▲ ' + (HERO === 'brann' ? 'Nael' : 'Elarion') + ' · trascina per spostarti';
   pmMappaDraw();
 }
 function pmMappaDraw(){
@@ -5408,7 +5408,7 @@ const TK_RIDATA = [   // Brann riporta la faretra
 const TK_FINE = [{chi:'A', t:'Con la faretra piena le rane stanno alla larga. Grazie ancora, amico!', inq:'Avicino', gesto:'annuisce'}];
 const TK_GESTO_B = {'Ci penso io!':'pugni', 'Ci devo pensare':'spalle'};
 const TK_PARLA = {A:['parla1', 'parla2', 'spiega'], B:['parla1', 'parla2', 'braccio']}, TK_CALMO = {A:'calmo', B:'idle'}, TK_LOOP = new Set(['parla1', 'parla2', 'idle', 'calmo']);
-const TK_NOME = {A:'Arciere', B:'Brann'}, TK_PIC = {A:'tex/ritratto-arciere.jpg', B:'tex/ritratto-brann.jpg'};
+const TK_NOME = {A:'Arciere', B:'Nael'}, TK_PIC = {A:'tex/ritratto-arciere.jpg', B:'tex/ritratto-nael.jpg'};
 const TK = {placed:false, x:0, y:0, z:0, face:0, want:null, asked:false, grp:null, mix:null, act:{}, cur:null, spina:null, fase:'', riga:0, lista:[], scrive:null, attesa:0, scelto:'',
   cp:new THREE.Vector3(), ct:new THREE.Vector3(), sp:new THREE.Vector3(), st:new THREE.Vector3(), shotZ:0, shotT:0, bOnce:false, calmaT:0, reazT:0, reaz:''};
 { const st = document.createElement('style'); st.textContent = `
