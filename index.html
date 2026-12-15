@@ -589,6 +589,7 @@ body.qk #hint,body.qk #training,body.qk #bossbar{visibility:hidden}
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="regno.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="luoghi.js"></script>
@@ -1775,7 +1776,7 @@ function buildBeyondGate(){
 let WMAP = null, WCAT = {}, wmapPending = true;
 const WSTONES = [];   // pietre del Germoglio messe nella mappa
 const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', rana:'R',   // il Guardiano Pigna non è più un nemico: vive dentro la capanna (casa-guardiano)
-  boss:'Q', rospo:'O', veloce:'V', sciamana:'S'};
+  rospo:'O', veloce:'V', sciamana:'S'};
 const wmapReady = Promise.all([
   /[?&]senzamappa\b/.test(location.search) ? null : fetch('mappa-livello-2.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null),
   fetch('oggetti.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
@@ -2946,6 +2947,31 @@ function attachDagger(m){
     d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); rh.add(d); WEAP.dagger = d;
   });
 }
+// ---------- il villaggio col castello (regno.js, fatto in codice) a nord della radura del livello 2 ----------
+// REGNO_O = porta sud del villaggio nel mondo (deve combaciare con concept/mappe/mondo/regno_terreno.py, che spiana lì il terreno).
+const REGNO_O = {x:0, y:1.8, z:-44};
+const REGNO_S = {r:null, woods:null};
+function regnoUpdate(dt){
+  if (G.chapter !== 2 || !woods || typeof buildRegno !== 'function') return;
+  if (REGNO_S.woods !== woods){
+    REGNO_S.woods = woods;
+    for (let i = SURF.length - 1; i >= 0; i--) if (SURF[i].regno) SURF.splice(i, 1);
+    if (!REGNO_S.r) REGNO_S.r = buildRegno(THREE, {seed:7241, noBase:true});
+    const g = REGNO_S.r.group, {x:ox, y:oy, z:oz} = REGNO_O; g.position.set(ox, oy, oz);
+    g.traverse(m => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true;   // colori pensati senza sRGB: portali in lineare per il renderer del gioco
+      const ca = m.geometry.attributes.color; if (ca && !ca.lin){ for (let i = 0; i < ca.array.length; i++) ca.array[i] = Math.pow(ca.array[i], 2.2); ca.lin = true; ca.needsUpdate = true; }
+      for (const mt of [].concat(m.material)) if (!mt.lin){ mt.color.convertSRGBToLinear(); if (mt.emissive) mt.emissive.convertSRGBToLinear(); mt.lin = true; } });
+    woods.add(g);
+    for (const c of REGNO_S.r.colliders) SURF.push(c.c ? {c:true, x:c.x + ox, z:c.z + oz, r:c.r, top:oy + c.top, bottom:oy - 1, regno:true}
+      : {c:false, x0:c.x0 + ox, x1:c.x1 + ox, z0:c.z0 + oz, z1:c.z1 + oz, top:oy + c.top, bottom:oy - 1, regno:true});
+    for (const f of REGNO_S.r.floors){
+      const s = {c:false, x0:f.x0 + ox, x1:f.x1 + ox, z0:f.z0 + oz, z1:f.z1 + oz, top:oy + f.top, regno:true};
+      if (f.ramp){ const r = f.ramp; s.top = oy + f.top - r.rise; s.ramp = {x:r.x + ox, z:r.z + oz, ux:r.ux, uz:r.uz, length:r.length, width:r.width/2, rise:r.rise}; }
+      SURF.push(s);
+    }
+  }
+  REGNO_S.r.update(dt, G.time);
+}
 // ---------- casa del Guardiano Pigna: dentro la capanna della riva (livello 2) ----------
 // Il salone sta lontano dal bosco (CASA.x, CASA.z): dalla porta della capanna si passa con una dissolvenza al nero, e uscendo si torna davanti alla porta.
 const CASA = {x:520, y:0, z:520, W:11, D:8.5, H:4.4, g:null, in:false, busy:false, cd:0, fl:[], light:null, guard:null, door:null};
@@ -3687,7 +3713,7 @@ function spawnAll(){
   for (const c of CHESTS) scene.remove(c.g); CHESTS.length = 0;
   for (const c of CORPSES){ scene.remove(c.e.mesh); if (c.mats) for (const m of c.mats) m.dispose(); } CORPSES.length = 0; for (const k in DROPS) DROPS[k].list.length = 0;
   if (G.chapter === 2 && woodGround){ spawnMapFoes(); return; }
-  if (G.chapter === 2){ spawnFoe(WOOD_FROG); spawnFoe(WOOD_BOSS); return; }   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
+  if (G.chapter === 2){ spawnFoe(WOOD_FROG); return; }   // Cavaliere della Quercia archiviato il 15/12 (lo useremo più avanti): al suo posto il villaggio   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
   DUMMY.wobble = DUMMY.mesh.rotation.z = 0;
   ENT.push(DUMMY);
   for (const d of ENEMY_DEF){
@@ -4999,7 +5025,7 @@ function render(dt){
   R.render(scene, cam);
 
   if (G.flash > 0) G.flash -= dt;
-  famUpdate(dt); casaUpdate(dt);
+  famUpdate(dt); casaUpdate(dt); regnoUpdate(dt);
   $('#flash').style.opacity = Math.max(0, G.flash)*.9;
   if (G.state === 'play' || G.state === 'pause'){
     $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%'; cuori(); potereCd();
