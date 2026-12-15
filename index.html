@@ -1774,7 +1774,8 @@ function buildBeyondGate(){
    se il file manca resta buildBeyondGate. Il formato è spiegato in game-progress.md della cartella principale. */
 let WMAP = null, WCAT = {}, wmapPending = true;
 const WSTONES = [];   // pietre del Germoglio messe nella mappa
-const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', pigna:'P', rana:'R', boss:'Q', rospo:'O', veloce:'V', sciamana:'S'};
+const WOOD_FOES = {predone:'D', scudiero:'Dp', grukk:'C', rana:'R',   // il Guardiano Pigna non è più un nemico: vive dentro la capanna (casa-guardiano)
+  boss:'Q', rospo:'O', veloce:'V', sciamana:'S'};
 const wmapReady = Promise.all([
   /[?&]senzamappa\b/.test(location.search) ? null : fetch('mappa-livello-2.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null),
   fetch('oggetti.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).catch(() => ({}))
@@ -2945,6 +2946,104 @@ function attachDagger(m){
     d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); rh.add(d); WEAP.dagger = d;
   });
 }
+// ---------- casa del Guardiano Pigna: dentro la capanna della riva (livello 2) ----------
+// Il salone sta lontano dal bosco (CASA.x, CASA.z): dalla porta della capanna si passa con una dissolvenza al nero, e uscendo si torna davanti alla porta.
+const CASA = {x:520, y:0, z:520, W:11, D:8.5, H:4.4, g:null, in:false, busy:false, cd:0, fl:[], light:null, guard:null, door:null};
+const casaFade = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:60'; document.body.appendChild(d); return d; })();
+function casaAssi(w, h, base, n){
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); let sd = 3; const R = () => (sd = sd*16807 % 2147483647)/2147483647, bh = h/n;
+  for (let i = 0; i < n; i++){ const l = .85 + R()*.3; x.fillStyle = `rgb(${base[0]*l|0},${base[1]*l|0},${base[2]*l|0})`; x.fillRect(0, i*bh, w, bh);
+    for (let k = 0; k < 40; k++){ x.strokeStyle = `rgba(40,20,8,${.08 + R()*.12})`; x.lineWidth = 1 + R()*2; x.beginPath(); const y = i*bh + R()*bh; x.moveTo(0, y); x.bezierCurveTo(w*.3, y + (R() - .5)*8, w*.7, y + (R() - .5)*8, w, y + (R() - .5)*6); x.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+function buildCasa(){
+  const {W, D, H} = CASA, g = new THREE.Group(); g.position.set(CASA.x, CASA.y, CASA.z); scene.add(g); CASA.g = g;
+  const TL = new THREE.TextureLoader(), tex = (f, rx, ry) => TL.load('tex/' + f, t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; });
+  const floorT = casaAssi(1024, 1024, [150, 96, 58], 10); floorT.repeat.set(3, 3);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map:floorT, roughness:.75})); floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; g.add(floor);
+  { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#6e1f1a'; x.fillRect(0, 0, 256, 256); x.strokeStyle = '#d8a24a'; x.lineWidth = 8; x.strokeRect(14, 14, 228, 228); x.lineWidth = 3; x.strokeRect(30, 30, 196, 196);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; const m = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 4.2), new THREE.MeshStandardMaterial({map:t, roughness:1})); m.rotation.x = -Math.PI/2; m.position.set(0, .01, .3); m.receiveShadow = true; g.add(m); }
+  const stone = new THREE.MeshStandardMaterial({map:tex('cobble.jpg', 6, 1), color:'#a89a88', roughness:1}), plaster = new THREE.MeshStandardMaterial({color:'#d9c39a', roughness:1});
+  const beam = new THREE.MeshStandardMaterial({map:casaAssi(256, 256, [95, 58, 32], 1), roughness:.85});
+  const muro = (l, x, z, ry) => { const w = new THREE.Group(), a = new THREE.Mesh(new THREE.PlaneGeometry(l, 1.1), stone), b = new THREE.Mesh(new THREE.PlaneGeometry(l, H - 1.1), plaster); a.position.y = .55; b.position.y = 1.1 + (H - 1.1)/2; a.receiveShadow = b.receiveShadow = true; w.add(a, b);
+    const n = Math.round(l/2.4); for (let i = 0; i <= n; i++){ const p = new THREE.Mesh(new THREE.BoxGeometry(.28, H, .18), beam); p.position.set(-l/2 + i*l/n, H/2, .05); w.add(p); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(l, .3, .25), beam); top.position.set(0, 1.15, .08); w.add(top); w.position.set(x, 0, z); w.rotation.y = ry; g.add(w); };
+  muro(W, 0, -D/2, 0); muro(W, 0, D/2, Math.PI); muro(D, -W/2, 0, Math.PI/2); muro(D, W/2, 0, -Math.PI/2);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map:casaAssi(512, 512, [110, 70, 40], 6), roughness:.9})); ceil.rotation.x = Math.PI/2; ceil.position.y = H; g.add(ceil);
+  for (let i = 0; i < 6; i++){ const b = new THREE.Mesh(new THREE.BoxGeometry(.38, .42, D), beam); b.position.set(-W/2 + 1.2 + i*(W - 2.4)/5, H - .21, 0); g.add(b); }
+  for (const z of [-1.9, 1.9]){ const w = new THREE.Group(); w.add(new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.6), new THREE.MeshBasicMaterial({color:'#bfe3ff'})));   // finestre: luce del giorno
+    for (const [ww, hh, x, y] of [[1.6, .12, 0, .86], [1.6, .12, 0, -.86], [.12, 1.84, -.74, 0], [.12, 1.84, .74, 0], [1.4, .06, 0, 0], [.06, 1.6, 0, 0]]){ const f = new THREE.Mesh(new THREE.BoxGeometry(ww, hh, .1), beam); f.position.set(x, y, .03); w.add(f); }
+    w.position.set(-W/2 + .06, 2.3, z); w.rotation.y = Math.PI/2; g.add(w); }
+  // camino di pietra (finto finché non arriva quello vero) e fuoco
+  const fake = new THREE.Group(), st = new THREE.MeshStandardMaterial({map:tex('cliff.jpg', 2, 2), color:'#9b8f84', roughness:1});
+  const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 1.1), st); base.position.y = 1.1; const hole = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.3, .4), new THREE.MeshBasicMaterial({color:'#120804'})); hole.position.set(0, .75, .4);
+  const flue = new THREE.Mesh(new THREE.BoxGeometry(2.2, H - 2.35, .9), st); flue.position.y = 2.35 + (H - 2.35)/2; fake.add(base, hole, flue); fake.position.set(0, 0, -D/2 + .55); g.add(fake);
+  const fireT = TL.load('tex/fire.jpg');
+  for (let i = 0; i < 5; i++){ const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:fireT, color:0xffa040, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false})); sp.position.set((i - 2)*.22, .45, -D/2 + 1.1); sp.scale.set(.7, 1, 1); g.add(sp); CASA.fl.push(sp); }
+  CASA.light = new THREE.PointLight(0xff8a3a, 3.2, 16, 1.6); CASA.light.position.set(0, 1, -D/2 + 1.75); g.add(CASA.light);
+  g.add(new THREE.HemisphereLight(0xffe0b0, 0x3a2414, .45));
+  const porta = (x, z, ry, w, h, col) => { const d = new THREE.Group(), pm = new THREE.MeshStandardMaterial({map:casaAssi(256, 512, col, 1), roughness:.8}); pm.map.rotation = Math.PI/2; const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), pm); p.position.y = h/2; d.add(p);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w + .3, h + .2, .14), beam); f.position.set(0, h/2 + .05, -.03); d.add(f); const k = new THREE.Mesh(new THREE.SphereGeometry(.06, 10, 8), new THREE.MeshStandardMaterial({color:'#d8a24a', metalness:.9, roughness:.3})); k.position.set(w/2 - .18, h*.45, .08); d.add(k);
+    d.position.set(x, 0, z); d.rotation.y = ry; g.add(d); return d; };
+  CASA.door = porta(0, D/2 - .08, Math.PI, 1.3, 2.3, [120, 76, 44]);
+  porta(W/2 - .08, -2.7, -Math.PI/2, .9, 1.7, [70, 52, 90]);   // porticina della stanza nascosta (per ora chiusa)
+  // pavimento e muri per camminare
+  const X = CASA.x, Y = CASA.y, Z = CASA.z, T = Y + 6;
+  SURF.push({c:false, x0:X - W/2, x1:X + W/2, z0:Z - D/2, z1:Z + D/2, top:Y});
+  for (const [x0, x1, z0, z1] of [[-W/2 - 1, W/2 + 1, -D/2 - 1, -D/2 + .15], [-W/2 - 1, W/2 + 1, D/2 - .15, D/2 + 1], [-W/2 - 1, -W/2 + .15, -D/2, D/2], [W/2 - .15, W/2 + 1, -D/2, D/2]])
+    SURF.push({c:false, x0:X + x0, x1:X + x1, z0:Z + z0, z1:Z + z1, top:T, bottom:Y - 1});
+  // mobili veri (Hunyuan): [file, x, z, rotazione, altezza, ingombro]
+  const MOBILI = [['tavolo', 0, .3, Math.PI/2, 1.45, [1.1, .7]], ['camino', 0, -D/2 + .85, 0, 3.7, [1.9, .7]], ['divano', 3.6, -.6, -Math.PI/2, 1.45, [.6, 1.3]], ['tavolino', 3.9, 1.6, 0, 1.05, [.45, .45]], ['tavolino', -4.5, 2.4, 0, 1.05, [.45, .45]], ['poltrona', -3.2, -1.9, Math.PI*.62, 1.6, [.55, .55]]];
+  for (const [n, x, z, ry, hh, [bx, bz]] of MOBILI){
+    SURF.push({c:false, x0:X + x - bx, x1:X + x + bx, z0:Z + z - bz, z1:Z + z + bz, top:T, bottom:Y - 1});
+    loadGlb('mobile-' + n + '.b64.txt', ({scene:m}) => {
+      m.traverse(q => { if (q.isMesh){ q.castShadow = q.receiveShadow = true; } });
+      const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), k = hh/sz.y; m.scale.setScalar(k); m.position.set(-(b.min.x + b.max.x)/2*k, -b.min.y*k, -(b.min.z + b.max.z)/2*k);
+      const h = new THREE.Group(); h.add(m); h.position.set(x, 0, z); h.rotation.y = ry; g.add(h);
+      if (n === 'camino'){ fake.visible = false; for (const f of CASA.fl) f.position.z = z + .45; CASA.light.position.z = z + 1.1; }
+    }, undefined, e => console.warn('mobile ' + n, e));
+  }
+  // il Guardiano Pigna, padrone di casa: si riposa davanti al camino
+  loadGlb('guardianoPigna.b64.txt', gl => {
+    const m = gl.scene; let hh = 1; m.traverse(q => { if (q.isMesh){ q.castShadow = true; q.frustumCulled = false; } });
+    const b = new THREE.Box3().setFromObject(m); hh = b.max.y - b.min.y || 1; m.scale.setScalar(1.6/hh);
+    const p = new THREE.Group(); p.add(m); p.position.set(-1.5, 0, -D/2 + 2.3); p.rotation.y = Math.PI*.85; g.add(p);
+    const mx = new THREE.AnimationMixer(m), c = gl.animations.find(a => a.name === 'idle'); if (c){ const a = mx.clipAction(c); a.timeScale = .55; a.play(); }
+    CASA.guard = {p, mx};
+    SURF.push({c:true, x:X - 1.5, z:Z - D/2 + 2.3, r:.6, top:T, bottom:Y - 1});
+  }, undefined, e => console.warn('guardiano in casa', e));
+}
+function casaPorta(){   // davanti alla porta della capanna, fuori
+  const o = woodGround && woodGround.all('capanna')[0]; if (!o) return null;
+  const a = o.rot*Math.PI/180, s = o.scala || 1, dx = Math.sin(a), dz = Math.cos(a);
+  return {x:o.x + dx*2.95*s, z:o.z + dz*2.95*s, dx, dz, face:a};
+}
+function casaVai(dentro){
+  CASA.busy = true; casaFade.style.opacity = 1;
+  setTimeout(() => {
+    let p;
+    if (dentro){ if (!CASA.g) buildCasa(); p = {x:CASA.x, y:CASA.y, z:CASA.z + CASA.D/2 - 2.2, face:Math.PI}; }
+    else { const d = casaPorta(); const y = groundAt(d.x + d.dx*1.7, d.z + d.dz*1.7, 20); p = {x:d.x + d.dx*1.7, y:y ?? WOOD_RIVER_BANK.y, z:d.z + d.dz*1.7, face:d.face}; }
+    CASA.in = dentro; if (woods) woods.visible = !dentro;
+    Object.assign(B, {x:p.x, y:p.y, z:p.z, vx:0, vy:0, vz:0, face:p.face, fallTop:p.y, safe:{x:p.x, y:p.y, z:p.z}, safeT:0});
+    camYaw = Math.atan2(-Math.sin(p.face), -Math.cos(p.face)); camD = 3;
+    camPos.set(p.x - Math.sin(p.face)*3, p.y + 2.2, p.z - Math.cos(p.face)*3); camLook.set(p.x, p.y + 1.3, p.z);
+    if (dentro) toast('La casa del Guardiano Pigna');
+    setTimeout(() => { casaFade.style.opacity = 0; CASA.busy = false; CASA.cd = 1; }, 120);
+  }, 380);
+}
+function casaUpdate(dt){
+  if (G.chapter !== 2 || !woodGround) return;
+  if (CASA.cd > 0) CASA.cd -= dt;
+  if (CASA.in && CASA.g){
+    const T = G.time; CASA.light.intensity = 3 + Math.sin(T*11)*.35 + Math.sin(T*23)*.25;
+    CASA.fl.forEach((f, i) => { const k = .85 + Math.sin(T*9 + i*1.7)*.18; f.scale.set(.6*k, 1.1*k, 1); f.position.y = .4 + .12*k; });
+    if (CASA.guard) CASA.guard.mx.update(dt);
+  }
+  if (CASA.busy || CASA.cd > 0 || B.dead || G.state !== 'play') return;
+  if (CASA.in){ if (Math.hypot(B.x - CASA.x, B.z - (CASA.z + CASA.D/2 - .55)) < .8) casaVai(false); }
+  else { const d = casaPorta(); if (d && Math.hypot(B.x - d.x, B.z - d.z) < .9 && Math.abs(B.y - (groundAt(d.x, d.z, B.y + 1) ?? B.y)) < .8) casaVai(true); }
+}
 // famiglio di Nael: axolotl-drago di 20 cm seduto sulla spalla sinistra (segue le ossa della spalla)
 const FAM = {m:null, mx:null, sh:null, arm:null, rs:null};
 function attachFamiglio(m){
@@ -3588,7 +3687,7 @@ function spawnAll(){
   for (const c of CHESTS) scene.remove(c.g); CHESTS.length = 0;
   for (const c of CORPSES){ scene.remove(c.e.mesh); if (c.mats) for (const m of c.mats) m.dispose(); } CORPSES.length = 0; for (const k in DROPS) DROPS[k].list.length = 0;
   if (G.chapter === 2 && woodGround){ spawnMapFoes(); return; }
-  if (G.chapter === 2){ spawnFoe(WOOD_GUARDIAN); spawnFoe(WOOD_FROG); spawnFoe(WOOD_BOSS); return; }   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
+  if (G.chapter === 2){ spawnFoe(WOOD_FROG); spawnFoe(WOOD_BOSS); return; }   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
   DUMMY.wobble = DUMMY.mesh.rotation.z = 0;
   ENT.push(DUMMY);
   for (const d of ENEMY_DEF){
@@ -4010,6 +4109,7 @@ function hurt(d, sx, sz, kind){
 }
 function killBrann(how){ if (B.dead) return; B.how = how || ''; B.dead = true; B.state = 'dead'; B.stT = 0; G.deaths++; sfx('die'); play('dead', true, .1); }
 function respawn(full){
+  if (CASA.in){ CASA.in = false; if (woods) woods.visible = true; }
   const cp = G.cp >= 0 ? RUNES[G.cp] : null;
   const p = G.chapter === 2 ? (G.woodCheckpoint ? WOOD_CLEARING : WOOD_START)
     : cp ? {x:cp.x, y:cp.y, z:cp.z + 2.2} : FOREST_START;
@@ -4899,7 +4999,7 @@ function render(dt){
   R.render(scene, cam);
 
   if (G.flash > 0) G.flash -= dt;
-  famUpdate(dt);
+  famUpdate(dt); casaUpdate(dt);
   $('#flash').style.opacity = Math.max(0, G.flash)*.9;
   if (G.state === 'play' || G.state === 'pause'){
     $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%'; cuori(); potereCd();
@@ -4922,6 +5022,7 @@ function hintFor(){
     { const h = bossHint(); if (h) return h; }
     if (woodGround){
       if (woodGround.has('salvataggio') && Math.hypot(B.x - WOOD_CLEARING.x, B.z - WOOD_CLEARING.z) < 5) return 'Hai raggiunto la radura';
+      if (CASA.in) return 'La casa del Guardiano Pigna';
       if (woodGround.near('capanna', B.x, B.z) < 8) return 'La capanna della riva';
       return G.time < 8 ? 'Esplora il bosco' : '';
     }
