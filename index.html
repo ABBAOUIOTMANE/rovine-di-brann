@@ -1474,7 +1474,7 @@ function buildBeyondGate(){
   for (let tries=0; trees.length < 16 + 210 && tries < 9000; tries++){
     const x = sr(-112,112), z = sr(-128,98), c = gorgeZ(x);
     if (Math.hypot(x*.95,z + 15) > 116) continue;
-    if (Math.hypot(x,z - 9) < 15.5 || Math.hypot(x - .4,z + 32) < 17.5 || Math.hypot(x + 20.1,z + 17.3) < 8) continue;
+    if (Math.hypot(x,z - 9) < 15.5 || Math.hypot(x - .4,z + 32) < 17.5 || Math.hypot(x - WOOD_RIVER_BANK.x,z - WOOD_RIVER_BANK.z) < 8) continue;
     if (z < c + 9.5 && z > c - gorgeSouth(x) - 3.2) continue;
     if (trees.some(t => Math.hypot(t[0] - x,t[2] - z) < 7)) continue;
     const acero = srnd() < (rimDist(x,z) < 22 ? .45 : .35);
@@ -1812,8 +1812,15 @@ function readWoodMap(j){
   if (!packed) for (let k = 0, b = 0; b <= H; b++){ const r = j.altezze.righe[b]; for (let i = 0; i <= W; i++, k++) alt[k] = r[i]/100; }
   const objs = j.oggetti, byType = new Map(), all = t => byType.get(t) || [], has = t => byType.has(t);
   for (const o of objs){ if (!byType.has(o.tipo)) byType.set(o.tipo, []); byType.get(o.tipo).push(o); }
-  // sotto la capanna di partenza la zona ha un buco: i muri li fanno le collisioni della capanna, ovunque sia
-  for (let z = -24.25; z < -10; z += .5) for (let x = -27.25; x < -14; x += .5){ const i = Math.floor((x - X0)*2), b = Math.floor((z - Z0)*2); if (i >= 0 && b >= 0 && i < LW && b < LH && Math.hypot(x + 20.82, z + 17.22) < 3.5 && Math.hypot(x + 20.1, z + 17.3) < 5.3) zone[b*LW + i] = 1; }
+  // Le collisioni della capanna delimitano i muri. Riapri la zona sotto il modello.
+  for (const o of all('capanna')){
+    const r = 3.5*(o.scala || 1);
+    for (let b = Math.max(0, Math.floor((o.z - r - Z0)*2)); b < LH && b < (o.z + r - Z0)*2; b++){
+      for (let i = Math.max(0, Math.floor((o.x - r - X0)*2)); i < LW && i < (o.x + r - X0)*2; i++){
+        if (Math.hypot(X0 + (i + .5)/2 - o.x, Z0 + (b + .5)/2 - o.z) < r) zone[b*LW + i] = 1;
+      }
+    }
+  }
   const map = {W, H, X0, Z0, LW, LH, N, ter, zone, alt, dist, objs, has, LEVEL, ponds:[], trunks:new Map(),
     h(x, z){ const u = clamp(x - X0, 0, W - .001), v = clamp(z - Z0, 0, H - .001), i = u|0, b = v|0, p = u - i, q = v - b, k = b*N + i; return (alt[k]*(1-p) + alt[k+1]*p)*(1-q) + (alt[k+N]*(1-p) + alt[k+N+1]*p)*q; },
     cell(x, z){ const i = Math.floor((x - X0)*2), b = Math.floor((z - Z0)*2); return i < 0 || b < 0 || i >= LW || b >= LH ? -1 : b*LW + i; },
@@ -1845,7 +1852,7 @@ function readWoodMap(j){
   for (let b = 0, k = 0; b < LH; b++) for (let i = 0; i < LW; i++, k++) zone[k] = ter[k] !== A && ter[k] !== O && i > 5 && b > 5 && i < LW - 6 && b < LH - 6 ? 1 : 0;
   // tronchi: caselle di 8 m, così si controllano solo quelli vicini
   const TK = v => Math.floor(v/8);
-  map.addTrunk = t => { for (let b = TK(t.z - 3); b <= TK(t.z + 3); b++) for (let a = TK(t.x - 3); a <= TK(t.x + 3); a++){ const k = a*4096 + b; if (!map.trunks.has(k)) map.trunks.set(k, []); map.trunks.get(k).push(t); } };
+  map.addTrunk = t => { const reach = t.r + 2.4; for (let b = TK(t.z - reach); b <= TK(t.z + reach); b++) for (let a = TK(t.x - reach); a <= TK(t.x + reach); a++){ const k = a*4096 + b; if (!map.trunks.has(k)) map.trunks.set(k, []); map.trunks.get(k).push(t); } };
   map.trunk = (x, z, pad) => { const l = map.trunks.get(TK(x)*4096 + TK(z)); if (l) for (const t of l) if (Math.hypot(t.x - x, t.z - z) < t.r + pad) return t; return null; };
   return map;
 }
@@ -1990,6 +1997,7 @@ function buildMapWoods(){
 
   // ---- alberi: altezza vera = scala dell'editor × 22 m (sequoia) o 16 m (acero) ----
   const trees = map.objs.filter(o => o.tipo === 'sequoia' || o.tipo === 'acero').map(o => ({x:o.x, z:o.z, acero:o.tipo === 'acero', h:(o.tipo === 'acero' ? 16 : 22)*o.scala, a:rad(o), d:map.far(o.x, o.z)}));
+  trees.forEach((t, i) => { t.w = (i*3 % 7)*.027; });
   // gobba del suolo sotto le radici (mai dove si cammina) e ombra ai piedi
   let mound = new Float32Array(N*(H + 1)); const dark = new Uint8Array(N*(H + 1));
   for (const t of trees){
@@ -2003,7 +2011,7 @@ function buildMapWoods(){
   for (let k = 0; k < mound.length; k++) map.alt[k] += mound[k]; mound = null;
   const landY = map.h;
   // sui pendii l'albero si abbassa finché le radici a valle toccano terra
-  for (const t of trees){ t.y = landY(t.x, t.z); if (!t.acero){ let low = t.y; for (let i = 0; i < 8; i++) low = Math.min(low, landY(t.x + Math.cos(i*.785)*t.h*.11, t.z + Math.sin(i*.785)*t.h*.11)); t.y = Math.max(low, t.y - 1.2); } t.r = t.acero ? t.h*.04 : t.h*.077; map.addTrunk(t); }
+  for (const t of trees){ t.y = landY(t.x, t.z); if (!t.acero){ let low = t.y; for (let i = 0; i < 8; i++) low = Math.min(low, landY(t.x + Math.cos(i*.785)*t.h*.11, t.z + Math.sin(i*.785)*t.h*.11)); t.y = Math.max(low, t.y - 1.2); } t.r = t.h*(t.acero ? .056 : .152*(.68+t.w)); map.addTrunk(t); }
   const pt = (o, to) => Object.assign(to, {x:o.x, y:map.h(o.x, o.z), z:o.z});
   if (map.has('partenza')) pt(map.one('partenza'), WOOD_START);
   if (map.has('salvataggio')) pt(map.one('salvataggio'), WOOD_CLEARING);
@@ -2159,18 +2167,22 @@ function buildMapWoods(){
       m.traverse(q => { if (q.isMesh){ q.castShadow = true; q.receiveShadow = true; } });
       g.position.set(o.x, landY(o.x, o.z) - (opt.sink ?? .12)*o.scala, o.z); g.rotation.y = rad(o); g.scale.setScalar(o.scala); g.name = name; woods.add(g);
       const n0 = SURF.length; walls(o);
+      if (opt.tall) SURF[n0].r = Math.max(SURF[n0].r, Math.max(size.x,size.z)*k*.545*o.scala);
       BREAK.push({g, x:o.x, y:g.position.y, z:o.z, r:opt.r*o.scala, h:(opt.tall ? len : size.y*k)*o.scala, hp:opt.colpi, legno:opt.legno, surf:SURF.slice(n0), wob:0, die:0, s0:o.scala});
     }
   }, undefined, error => console.warn(name + ':', error));
   breakables('tronco.b64.txt', 3.2, map.all('tronco'), 'Tronchi caduti', o => { for (const d of [-1.1, -.37, .37, 1.1]) wall(o, d*o.scala, .45*o.scala, 1.1*o.scala); }, {r:1.3, colpi:5, legno:4});
   props('cespuglio.b64.txt', 1.6, bushes.slice(0, BUSHES), 'Cespugli vicini', {lod:true, slot:'bushNear'});
   props('cespuglio-lod.b64.txt', 1.6, bushes.slice(BUSHES), 'Cespugli di sfondo', {lod:true, slot:'bushFar'});
-  for (const o of map.all('masso')) wall(o, 0, .85*o.scala, o.scala);
+  for (const o of map.all('masso')) wall(o, 0, 1.33*o.scala, o.scala);
   for (const id in WCAT){ const c = WCAT[id], list = map.all(id); if (c.rompibile){ breakables(c.file, c.h, list, c.nome, o => wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala), {tall:true, sink:.02, r:Math.max(.3, c.lato*.4), colpi:c.rompibile.colpi || 3, legno:c.rompibile.legno || 2}); continue; } props(c.file, c.h, list, c.nome, {whole:true, tall:true, sink:.02}); if (c.h > .4) for (const o of list) wall(o, 0, Math.max(.2, c.lato*.36)*o.scala, c.h*o.scala); }
+  const rp = rockGeo.attributes.position;
+  let rockRadius = 0;
+  for (let i=0;i<rp.count;i++) rockRadius = Math.max(rockRadius, Math.hypot(rp.getX(i),.87*rp.getZ(i)));
   const stones = map.all('sasso');
   if (stones.length){
     const mesh = new THREE.InstancedMesh(rockGeo, mat(TX.cliff, 1, 1, '#62634b'), stones.length);
-    stones.forEach((o, i) => { put(mesh, i, o.x, landY(o.x, o.z) - .05, o.z, rad(o), o.scala, o.scala*.8, o.scala*.87); wall(o, 0, .85*o.scala, .55*o.scala); });
+    stones.forEach((o, i) => { put(mesh, i, o.x, landY(o.x, o.z) - .05, o.z, rad(o), o.scala, o.scala*.8, o.scala*.87); wall(o, 0, rockRadius*o.scala, .65*o.scala); });
     mesh.receiveShadow = mesh.castShadow = true; mesh.frustumCulled = false; mesh.name = 'Sassi'; scene.add(mesh);
   }
 
@@ -2186,7 +2198,11 @@ function buildMapWoods(){
         if (y < map.LEVEL - .4) y = map.LEVEL - .1; o.wy = y;
         const post = (x, z, r, h) => { const p = at(x, z); SURF.push({c:true, x:p[0], z:p[1], r:r*s, top:y + h*s, bottom:y - 1.5}); lump(p[0], p[1], r*s + .15); };
         for (const [k, x, z, w, d, h] of LUOGHI.muri[id] || []){
-          if (k === 'c') post(x, z, w, d);
+          if (id === 'bancarella'){
+            // Banco fino a z=1.1 e quattro pali (anche i due posteriori).
+            for (const u of [-1,1]) for (const v of [-1,1]) post(1.4*u,v,.14,2.5);
+            for (let j=-2;j<=2;j++) post(j*.55,.4,.78,1.35);
+          } else if (k === 'c') post(x, z, w, d);
           else if (k === 'm'){ const big = Math.max(w, d), r = Math.min(w, d)/2, n = big > r*2.1 ? Math.ceil(big/r*.8) : 1; for (let i = 0; i < n; i++){ const t = n > 1 ? (big - 2*r)*(i/(n - 1) - .5) : 0; post(w >= d ? x + t : x, w >= d ? z : z + t, r, h); } if (r > 1) for (const u of [-1, 1]) for (const v of [-1, 1]) post(x + u*(w/2 - r*.3), z + v*(d/2 - r*.3), r*.3, h); }
           else { const p = at(x, z - d/2), R = Math.hypot(w, d)/2*s, q = at(x, z); SURF.push({x0:q[0] - R, x1:q[0] + R, z0:q[1] - R, z1:q[1] + R, top:y + h*s, ramp:{x:p[0], z:p[1], ux:sn, uz:cs, length:d*s, width:w/2*s, rise:0}}); lump(q[0], q[1], Math.min(w, d)/2*s); }
         }
@@ -2207,10 +2223,25 @@ function buildMapWoods(){
       SURF.push({x0:Math.min(px, qx) - pad, x1:Math.max(px, qx) + pad, z0:Math.min(pz, qz) - pad, z1:Math.max(pz, qz) + pad, top:py, ramp:{x:px, z:pz, ux:(qx - px)/length, uz:(qz - pz)/length, length, width, rise:qy - py}});
       for (const side of [-1, 1]) for (const f of [0, .5]){ const [ax, ay, az] = at(.348 + side*2.1, i), [bx, , bz] = at(.348 + side*2.1, i + 1); SURF.push({c:true, x:ax + (bx - ax)*f, z:az + (bz - az)*f, r:.16, top:ay + 1.1, bottom:ay - .3, rail:true}); }
     }
-    loadGlb('ponte-tripo.b64.txt', ({scene:model}) => {
-      model.traverse(m => { if (!m.isMesh) return; m.castShadow = m.receiveShadow = true; for (const q of [].concat(m.material)){ q.color.multiplyScalar(.82); q.roughness = Math.max(.85, q.roughness); } });
-      const g = new THREE.Group(); g.name = 'Ponte di radici'; model.position.set(.098, 0, 10.347); g.add(model); g.position.set(o.x, y0, o.z); g.rotation.y = a; g.scale.setScalar(s); woods.add(g);
-    }, undefined, error => console.warn('Ponte di radici:', error));
+    { const g = pontePietra(DECK); g.position.set(o.x, y0, o.z); g.rotation.y = a; g.scale.setScalar(s); woods.add(g); }   // era ponte-tripo.b64.txt (legno)
+  }
+  // Volta della riva. I piedritti fermano il giocatore, l'intradosso solo la camera.
+  if (map.all('capanna').some(o=>o.x===-108 && o.z===-8 && o.y < -4)){
+    map.volta=true;
+    const pietra=new THREE.MeshStandardMaterial({map:pontePietraTex('muro'),roughness:1});
+    const blocco=(x,y,w,h,ang)=>{
+      const m=shade(new THREE.Mesh(new THREE.BoxGeometry(w,h,4.6),pietra));
+      m.position.set(x,y,1); m.rotation.z=ang; scene.add(m);
+    };
+    for (const lato of [-1,1]){
+      const x=-108+lato*2.35;
+      blocco(x,-3.65,.9,2.9,0);
+      SURF.push({x0:x-.45,x1:x+.45,z0:-1.3,z1:3.3,bottom:-5.2,top:-.35});
+    }
+    for (let i=0;i<15;i++){
+      const a=(i+.5)*Math.PI/15;
+      blocco(-108+2.32*Math.cos(a),-2.2+2.32*Math.sin(a),.84,.58,a);
+    }
   }
   // ---- capanne ----
   for (const o of map.all('capanna')){
@@ -2245,7 +2276,6 @@ function buildMapWoods(){
   for (const o of map.all('germoglio')) wall(o, 0, .5*o.scala, 2.1*o.scala);
 
   // ---- alberi: modello ricco solo per i più vicini a dove si cammina ----
-  trees.forEach((t, i) => { t.w = (i*3 % 7)*.027; });
   const plant = (slot, source, material, name, max, wide) => {
     source.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(source), height = bounds.max.y - bounds.min.y, center = bounds.getCenter(new V3()); if (!(height > 0) || !max) return;
@@ -2291,7 +2321,7 @@ function spawnMapFoes(){
   const ao = WMAP.all('arciere')[0]; if (ao) tkPiazza(ao.x, WMAP.h(ao.x, ao.z), ao.z, (ao.rot || 0)*Math.PI/180);
   let boss = false;
   for (const o of WMAP.objs){
-    const gk = WOOD_FOES[o.tipo]; if (!gk || (gk === 'Q' && boss)) continue; if (gk === 'Q') boss = true;
+    const gk = WOOD_FOES[o.tipo]; if (!gk || (gk === 'R' && G.famJoined) || (gk === 'Q' && boss)) continue; if (gk === 'Q') boss = true;
     const face = (o.rot || 0)*Math.PI/180; spawnFoe({t:gk === 'C' ? 'golem' : 'shade', gk, x:o.x, z:o.z, y:WMAP.h(o.x, o.z), face});
     const e = ENT[ENT.length - 1]; e.face = face; e.mesh.rotation.y = face;
   }
@@ -2938,14 +2968,104 @@ function attachWeapons(root){
 }
 const loader = new THREE.GLTFLoader();
 /* Il ragazzo: il pugnale delle origini stretto nel pugno destro (ascia e scudo restano nascosti: contano solo per le statistiche) */
+// Stato visivo indipendente dalle statistiche e dagli input delle altre classi.
+let daggerTime = 0, daggerScale = 0;
+function updateDagger(dt, charging){
+  const d = WEAP.dagger;
+  if (!d) return;
+  if (HERO !== 'brann' || CASA.in || B.dead || G.state !== 'play'){
+    daggerTime = daggerScale = 0; d.visible = false; return;
+  }
+  if (charging || B.state === 'block' || B.state === 'rush' || ATK_B[B.state]) daggerTime = 3;
+  else daggerTime = Math.max(0, daggerTime - dt);
+  let draw = daggerTime > 0;
+  if (!draw) for (const e of ENT){
+    if (!e.alive || e === DUMMY || e.st === 'wait' || e.st === 'summon' ||
+        (e === FAM.rana && FAM.phase === 'attesa') || Math.abs(B.y - e.y) >= 4) continue;
+    if ((B.x-e.x)**2 + (B.z-e.z)**2 <= 64){ draw = true; break; }
+  }
+  if (draw && !d.visible && dt > 0) sfx('clink', 1.25);
+  daggerScale = clamp(daggerScale + (draw ? dt : -dt)/.12, 0, 1);
+  d.visible = daggerScale > 0;
+  if (d.visible) d.scale.setScalar(d.userData.fullScale*daggerScale);
+}
 function attachDagger(m){
   WEAP.axe.visible = false; WEAP.shield.visible = false;
   const rh = findBone(m, /righthand$/); if (!rh) return;
   loadGlb('pugnale.b64.txt', ({scene:d}) => {
     d.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
     m.updateMatrixWorld(true); const v = new THREE.Vector3(); rh.getWorldScale(v); const k = m.scale.x/v.x;
-    d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); rh.add(d); WEAP.dagger = d;
+    d.scale.setScalar(k); d.position.set(-.016*k, .156*k, .052*k); d.rotation.set(0, 0, Math.PI/2); d.userData.fullScale = k; d.visible = false; rh.add(d); WEAP.dagger = d;
   });
+}
+// ---------- ponte di pietra ad arco (in codice, dal riferimento concept/ponte-pietra): stesso piano e stesse collisioni del vecchio ponte ----------
+const PONTE_PIETRA = {tex:{}};
+function pontePietraTex(kind){
+  if (PONTE_PIETRA.tex[kind]) return PONTE_PIETRA.tex[kind];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  let sd = kind === 'ciottoli' ? 91 : 37; const rnd = () => (sd = (sd*16807) % 2147483647)/2147483647;
+  g.fillStyle = '#3b352c'; g.fillRect(0, 0, 256, 256);                       // malta scura
+  const rows = kind === 'ciottoli' ? 11 : 7, rh = 256/rows;
+  for (let r = 0; r < rows; r++){
+    let x = -rnd()*40;
+    while (x < 256){
+      const w = (kind === 'ciottoli' ? 16 : 30) + rnd()*(kind === 'ciottoli' ? 14 : 34), h = rh - 3 - rnd()*3, y = r*rh + 1.5 + rnd()*2;
+      const t = rnd(), base = [132 + t*50, 110 + t*36, 98 + t*30], rr = Math.min(w, h)*.42;
+      for (const [dx, dy, k] of [[0, 0, 1]]){
+        g.fillStyle = `rgb(${base[0]*k|0},${base[1]*k|0},${base[2]*k|0})`;
+        g.beginPath(); g.moveTo(x + rr, y); g.arcTo(x + w, y, x + w, y + h, rr); g.arcTo(x + w, y + h, x, y + h, rr); g.arcTo(x, y + h, x, y, rr); g.arcTo(x, y, x + w, y, rr); g.fill();
+      }
+      g.fillStyle = 'rgba(255,240,220,.18)'; g.fillRect(x + rr*.6, y + 1.5, w - rr*1.2, h*.22);     // luce sul bordo alto
+      g.fillStyle = 'rgba(20,15,10,.25)'; g.fillRect(x + rr*.6, y + h*.78, w - rr*1.2, h*.2);       // ombra sotto
+      if (rnd() < .45){ g.fillStyle = `rgba(${70 + rnd()*30|0},${100 + rnd()*30|0},${40},.55)`; for (let m = 0; m < 6; m++){ g.beginPath(); g.arc(x + rnd()*w, y + (rnd() < .5 ? h*.9 : rnd()*h), 1.5 + rnd()*3, 0, 7); g.fill(); } }
+      x += w + 2 + rnd()*2;
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  return PONTE_PIETRA.tex[kind] = t;
+}
+// profilo (lz, y) del piano: DECK sono le quote, da lz 7.947 (riva bassa) a lz -7.173 (riva del regno)
+function pontePietra(DECK){
+  const grp = new THREE.Group(); grp.name = 'Ponte di pietra';
+  const N = DECK.length, LZ = i => 7.947 - 15.12*i/(N - 1), CX = .348;
+  const stone = new THREE.MeshStandardMaterial({map:pontePietraTex('muro'), roughness:.95, color:0xd8cfc4});
+  const cobble = new THREE.MeshStandardMaterial({map:pontePietraTex('ciottoli'), roughness:.92, color:0xd0c8bc});
+  // estrude un profilo (top(i), bottom(i)) di spessore w, centrato in lx; holes = archi
+  const band = (top, bot, lx, w, holes, uvK) => {
+    const sh = new THREE.Shape(); sh.moveTo(LZ(0) + .6, bot(0));
+    for (let i = 0; i < N; i++) sh.lineTo(LZ(i) + (i === 0 ? .6 : i === N - 1 ? -.6 : 0), top(i));
+    sh.lineTo(LZ(N - 1) - .6, bot(N - 1)); sh.closePath();
+    for (const h of holes || []) sh.holes.push(h);
+    const geo = new THREE.ExtrudeGeometry(sh, {depth:w, bevelEnabled:false, curveSegments:14});
+    geo.rotateY(-Math.PI/2); geo.translate(lx + w/2, 0, 0);
+    const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, k = uvK || .3;   // uv a "proiezione" per non stirare le pietre
+    for (let i = 0; i < p.count; i++){ const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)); uv.setXY(i, (ax > .6 ? p.getZ(i) : ay > .6 ? p.getZ(i) : p.getZ(i) + p.getX(i))*k, (ay > .6 ? p.getX(i) : p.getY(i))*k); }
+    const m = new THREE.Mesh(geo, stone); m.castShadow = m.receiveShadow = true; grp.add(m); return m;
+  };
+  // corpo con l'arco
+  const arch = new THREE.Path(), r = 3.1, base = -2.9, cz = .2;
+  arch.moveTo(cz + r, base); arch.lineTo(cz + r, base + .4); arch.absarc(cz, base + .4, r, 0, Math.PI, false); arch.lineTo(cz - r, base); arch.lineTo(cz + r, base);
+  band(i => DECK[i] - .02, () => -3.4, CX, 4.6, [arch], .32);
+  // parapetti + copertine sporgenti
+  for (const side of [-1, 1]){
+    band(i => DECK[i] + .82, i => DECK[i] - .3, CX + side*2.1, .42, null, .32);
+    band(i => DECK[i] + .98, i => DECK[i] + .8, CX + side*2.1, .62, null, .5);
+  }
+  // pilastrini alle due teste dei parapetti
+  for (const i of [0, N - 1]) for (const side of [-1, 1]){
+    const b = new THREE.Mesh(new THREE.BoxGeometry(.7, 1.35, .8), stone); b.position.set(CX + side*2.1, DECK[i] + .45, LZ(i) + (i ? -.35 : .35)); b.castShadow = true; grp.add(b);
+  }
+  // lastricato del piano (striscia che segue la pendenza)
+  const pos = [], uvs = [], idx = []; let len = 0;
+  for (let i = 0; i < N; i++){
+    if (i) len += Math.hypot(LZ(i) - LZ(i - 1), DECK[i] - DECK[i - 1]);
+    for (const s of [-1, 1]){ pos.push(CX + s*1.9, DECK[i] + .015, LZ(i)); uvs.push((s + 1)*.95*.42, len*.42); }
+    if (i){ const a = (i - 1)*2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); dg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); dg.setIndex(idx); dg.computeVertexNormals();
+  if (dg.attributes.normal.getY(0) < 0){ idx.reverse(); dg.setIndex(idx); dg.computeVertexNormals(); }
+  const deck = new THREE.Mesh(dg, cobble); deck.receiveShadow = true; grp.add(deck);
+  return grp;
 }
 // ---------- il villaggio col castello (regno.js, fatto in codice) a nord della radura del livello 2 ----------
 // REGNO_O = porta sud del villaggio nel mondo (deve combaciare con concept/mappe/mondo/regno_terreno.py, che spiana lì il terreno).
@@ -3019,7 +3139,7 @@ function buildCasa(){
   for (const [x0, x1, z0, z1] of [[-W/2 - 1, W/2 + 1, -D/2 - 1, -D/2 + .15], [-W/2 - 1, W/2 + 1, D/2 - .15, D/2 + 1], [-W/2 - 1, -W/2 + .15, -D/2, D/2], [W/2 - .15, W/2 + 1, -D/2, D/2]])
     SURF.push({c:false, x0:X + x0, x1:X + x1, z0:Z + z0, z1:Z + z1, top:T, bottom:Y - 1});
   // mobili veri (Hunyuan): [file, x, z, rotazione, altezza, ingombro]
-  const MOBILI = [['tavolo', 0, .3, Math.PI/2, 1.45, [1.1, .7]], ['camino', 0, -D/2 + .85, 0, 3.7, [1.9, .7]], ['divano', 3.6, -.6, -Math.PI/2, 1.45, [.6, 1.3]], ['tavolino', 3.9, 1.6, 0, 1.05, [.45, .45]], ['tavolino', -4.5, 2.4, 0, 1.05, [.45, .45]], ['poltrona', -3.2, -1.9, Math.PI*.62, 1.6, [.55, .55]]];
+  const MOBILI = [['tavolo', 0, .3, Math.PI/2, 1.45, [1.72, .7]], ['camino', 0, -D/2 + .85, 0, 3.7, [1.9, 1.27]], ['divano', 3.6, -.6, -Math.PI/2, 1.45, [.6, 1.32]], ['tavolino', 3.9, 1.6, 0, 1.05, [.45, .45]], ['tavolino', -4.5, 2.4, 0, 1.05, [.45, .45]], ['poltrona', -3.2, -1.9, Math.PI*.62, 1.6, [.70, .82]]];
   for (const [n, x, z, ry, hh, [bx, bz]] of MOBILI){
     SURF.push({c:false, x0:X + x - bx, x1:X + x + bx, z0:Z + z - bz, z1:Z + z + bz, top:T, bottom:Y - 1});
     loadGlb('mobile-' + n + '.b64.txt', ({scene:m}) => {
@@ -3032,24 +3152,24 @@ function buildCasa(){
   // il Guardiano Pigna, padrone di casa: si riposa davanti al camino
   loadGlb('guardianoPigna.b64.txt', gl => {
     const m = gl.scene; let hh = 1; m.traverse(q => { if (q.isMesh){ q.castShadow = true; q.frustumCulled = false; } });
-    const b = new THREE.Box3().setFromObject(m); hh = b.max.y - b.min.y || 1; m.scale.setScalar(1.6/hh);
-    const p = new THREE.Group(); p.add(m); p.position.set(-1.5, 0, -D/2 + 2.3); p.rotation.y = Math.PI*.85; g.add(p);
+    const b = new THREE.Box3().setFromObject(m); hh = b.max.y - b.min.y || 1; m.scale.setScalar(1.6/hh); m.position.y = .01123 + .01; // suola + tappeto
+    const p = new THREE.Group(); p.add(m); p.position.set(-1.5, 0, -D/2 + 2.8); p.rotation.y = Math.PI*.85; g.add(p);
     const mx = new THREE.AnimationMixer(m), c = gl.animations.find(a => a.name === 'idle'); if (c){ const a = mx.clipAction(c); a.timeScale = .55; a.play(); }
     CASA.guard = {p, mx};
-    SURF.push({c:true, x:X - 1.5, z:Z - D/2 + 2.3, r:.6, top:T, bottom:Y - 1});
+    SURF.push({c:true, x:X - 1.5, z:Z - D/2 + 2.8, r:.6, top:T, bottom:Y - 1});
   }, undefined, e => console.warn('guardiano in casa', e));
 }
 function casaPorta(){   // davanti alla porta della capanna, fuori
   const o = woodGround && woodGround.all('capanna')[0]; if (!o) return null;
   const a = o.rot*Math.PI/180, s = o.scala || 1, dx = Math.sin(a), dz = Math.cos(a);
-  return {x:o.x + dx*2.95*s, z:o.z + dz*2.95*s, dx, dz, face:a};
+  return {x:o.x + dx*2.95*s, z:o.z + dz*2.95*s, dx, dz, face:a, y:woodGround.h(o.x, o.z)};
 }
 function casaVai(dentro){
   CASA.busy = true; casaFade.style.opacity = 1;
   setTimeout(() => {
     let p;
     if (dentro){ if (!CASA.g) buildCasa(); p = {x:CASA.x, y:CASA.y, z:CASA.z + CASA.D/2 - 2.2, face:Math.PI}; }
-    else { const d = casaPorta(); const y = groundAt(d.x + d.dx*1.7, d.z + d.dz*1.7, 20); p = {x:d.x + d.dx*1.7, y:y ?? WOOD_RIVER_BANK.y, z:d.z + d.dz*1.7, face:d.face}; }
+    else { const d = casaPorta(); const y = groundAt(d.x + d.dx*1.7, d.z + d.dz*1.7, 20); p = {x:d.x + d.dx*1.7, y:y ?? d.y, z:d.z + d.dz*1.7, face:d.face}; }
     CASA.in = dentro; if (woods) woods.visible = !dentro;
     Object.assign(B, {x:p.x, y:p.y, z:p.z, vx:0, vy:0, vz:0, face:p.face, fallTop:p.y, safe:{x:p.x, y:p.y, z:p.z}, safeT:0});
     camYaw = Math.atan2(-Math.sin(p.face), -Math.cos(p.face)); camD = 3;
@@ -3071,25 +3191,95 @@ function casaUpdate(dt){
   else { const d = casaPorta(); if (d && Math.hypot(B.x - d.x, B.z - d.z) < .9 && Math.abs(B.y - (groundAt(d.x, d.z, B.y + 1) ?? B.y)) < .8) casaVai(true); }
 }
 // famiglio di Nael: axolotl-drago di 20 cm seduto sulla spalla sinistra (segue le ossa della spalla)
-const FAM = {m:null, mx:null, sh:null, arm:null, rs:null};
+const FAM = {free:false, m:null, mx:null, sh:null, arm:null, rs:null};
 function attachFamiglio(m){
   FAM.sh = findBone(m, /leftshoulder$/); FAM.arm = findBone(m, /leftarm$/); FAM.rs = findBone(m, /rightshoulder$/);
   if (FAM.m) return;
   loadGlb('famiglio.b64.txt', g => {
     const f = g.scene; let hh = 1;
     f.traverse(o => { if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } if (o.isSkinnedMesh){ o.geometry.computeBoundingBox(); hh = o.geometry.boundingBox.max.y - o.geometry.boundingBox.min.y; } });
-    f.scale.setScalar(.20/hh); pl.add(f); FAM.m = f; FAM.mx = new THREE.AnimationMixer(f); FAM.clips = g.animations;
-    const c = g.animations.find(a => a.name === 'spalla'); if (c) FAM.mx.clipAction(c).play();
+    FAM.unit = 1/hh; f.scale.setScalar(.20/hh); pl.add(f); FAM.m = f; FAM.mx = new THREE.AnimationMixer(f); FAM.clips = g.animations;
+    const c = g.animations.find(a => a.name === 'spalla'); if (c) FAM.action = FAM.mx.clipAction(c).play();
   }, undefined, e => console.warn('famiglio', e));
 }
 const _fv = new THREE.Vector3(), _fw = new THREE.Vector3(), _fq = new THREE.Vector3();
+function famClip(name){
+  const once = G.state==='talk' && name!=='idle';
+  if (!FAM.mx || (FAM.action?.getClip().name === name && (!once || FAM.action.isRunning() && FAM.action.loop===THREE.LoopOnce))) return;
+  const c = FAM.clips.find(a => a.name === name); if (!c) return;
+  const next=FAM.mx.clipAction(c).reset();
+  next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat,Infinity);
+  next.clampWhenFinished=once;
+  if (FAM.action && next!==FAM.action) next.crossFadeFrom(FAM.action,G.state==='talk' ? .3 : .1,false);
+  FAM.action=next.play();
+}
+function famScena(dt){
+  const a = FAM, e = a.rana;
+  if (!a.free || !e || G.chapter !== 2 || B.dead) return;
+  if (TK.incontro){
+    if (e.alive && e.glb){
+      e.mesh.rotation.y += angDiff(e.face,e.mesh.rotation.y)*Math.min(1,dt*6);
+      e.glb.mixer.update(dt); curlGrip(e.glb.root);
+      if (TK.guardia > 0 && (TK.guardia -= dt) <= 0) gobPlay(e,TK.lista[TK.riga-1].poi,true);
+      else if (e.glb.name==='taunt' && !TK.guardia && e.glb.cur.paused) gobPlay(e,'idle',false);
+    }
+    return;
+  }
+  if (G.state !== 'play') return;
+  a.tempo += dt;
+  if (a.phase === 'attesa'){
+    famClip(a.tempo%2 < .7 ? 'hop' : 'idle');
+    if (B.onGround && Math.hypot(B.x-e.x,B.z-e.z)<=7) famApri(false);
+  } else if (a.phase === 'lotta'){
+    famPasso(1.45,109.3,dt);
+    if (!e.alive){ a.phase = 'pausa'; a.tempo = 0; }
+  } else if (a.phase === 'pausa' && a.tempo > .65){
+    a.phase = 'ritorno';
+  } else if (a.phase === 'ritorno'){
+    const d = famPasso(B.x,B.z,dt,.95);
+    // Se un ostacolo separa i due, il famiglio pu? completare il ritorno con un salto.
+    if (B.onGround && (d < 1.05 || (a.tempo > 3 && d < 2.5))) famApri(true);
+  }
+}
+function famPasso(x,z,dt,stop=0){
+  const dx=x-FAM.x, dz=z-FAM.z, d=Math.hypot(dx,dz);
+  const k=Math.min(dt*7,Math.max(0,d-stop))/(d||1);
+  if (k){
+    const y = woodGround?.ground(FAM.x,FAM.z) ?? FAM.rana.y;
+    if (!blocked(FAM.x+dx*k,FAM.z,y,.12)) FAM.x+=dx*k;
+    if (!blocked(FAM.x,FAM.z+dz*k,y,.12)) FAM.z+=dz*k;
+  }
+  famClip(k || FAM.tempo%1.6<.6 ? 'hop':'idle');
+  return d;
+}
 function famUpdate(dt){
   const f = FAM.m; if (!f) return;
   f.visible = HERO === 'brann' && !!FAM.arm && model === HD.brann?.model; if (!f.visible) return;
-  FAM.mx.update(dt); pl.updateMatrixWorld(true);
+  FAM.mx.update(dt);
+  if (TK.incontro && FAM.action?.paused) famClip('idle');
+  if (FAM.free && FAM.rana){
+    if (f.parent !== scene) scene.add(f);
+    const a=FAM, target=a.phase==='attesa' && !TK.incontro ? a.rana : B;
+    f.scale.setScalar(.25*a.unit);
+    const floor = woodGround?.ground(a.x,a.z) ?? groundAt(a.x,a.z,a.rana.y) ?? a.rana.y;
+    f.position.set(a.x, footY(a,a.x,floor,a.z,.075,dt), a.z);
+    if (!CASA.in && a.phase !== 'salto') contact(a.x,floor,a.z,.13);
+    f.rotation.y=Math.atan2(target.x-a.x,target.z-a.z);
+    if (a.phase!=='salto') return;
+  }
+  pl.updateMatrixWorld(true);
   FAM.sh.getWorldPosition(_fv); FAM.rs.getWorldPosition(_fq); FAM.arm.getWorldPosition(_fw);
   const lx = _fv.x - _fq.x, lz = _fv.z - _fq.z;
-  _fw.lerp(_fv, .2); _fw.y += .092; pl.worldToLocal(_fw); f.position.copy(_fw);
+  _fw.lerp(_fv, .2); _fw.y += .092;
+  if (FAM.free && FAM.phase==='salto'){
+    const u=Math.min(1,FAM.tempo/.62);
+    f.position.lerp(_fw,u); f.position.y+=2.3*u*(1-u);
+    f.scale.setScalar((.25-.05*u)*FAM.unit);
+    if (u<1) return;
+    famUnito();
+  }
+  if (f.parent!==pl){ pl.add(f); f.scale.setScalar(.20*FAM.unit); famClip('spalla'); }
+  pl.worldToLocal(_fw); f.position.copy(_fw);
   f.rotation.y = Math.atan2(-lz, lx) - pl.rotation.y;
 }
 function loadGlb(file, onLoad, onProg, onErr){
@@ -3224,7 +3414,7 @@ function mkStaff(){
   return g;
 }
 const HEROES = {
-  brann:  {name:'Nael', file:'ragazzo.b64.txt', h:1.7, passo:[1.15, 3.44, 4.57], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
+  brann:  {name:'Nael', file:'ragazzo-corse.b64.txt', h:1.694, passo:[1.24, 3.50, 4.71], hp:100, speed:3.9, btn:['ASCIA','SCUDO','GIRO'],
            want:{combo:1.5, chop:1.7, spin:1.2, bash:.9, air:.62, cbash:.72, fin:1.05}, clip:{air:'salto', spin:'combo2', bash:'block', cbash:'combo2', fin:'chop'}},
   elarion:{name:'Elarion', file:'elarion.b64.txt', h:1.78, hp:85, speed:6.6, btn:['MAGIA','BARRIERA','NOVA'],
            want:{combo:.85, chop:1.35, spin:1.25, bash:.8, air:.6}, clip:{air:'combo', bash:'cast2'}},
@@ -3245,7 +3435,7 @@ function loadHero(id, done, quiet){
     let top = -1e9, bot = 1e9; const v = new THREE.Vector3();
     m.traverse(o => { if (o.isBone){ o.getWorldPosition(v); top = Math.max(top, v.y); bot = Math.min(bot, v.y); } });
     const sc = H.h/((top - bot) || 1);
-    m.scale.setScalar(sc); m.position.y = -bot*sc;
+    m.scale.setScalar(sc); m.position.y = -bot*sc + (id === 'brann' ? .05390 : 0);
     let staff = null;
     if (id === 'brann'){ attachWeapons(m); attachDagger(m); attachFamiglio(m); }
     else {
@@ -3374,13 +3564,15 @@ function animGoblin(e, m, dt, near){
   m.rotation.z = e.stun > 0 ? Math.sin(e.t0*30)*.15 : 0;
 }
 // Goblin veri (Meshy, stesse animazioni degli eroi). D = predone con due pugnali; Dp = scudiero con lancia e scudo
+// Opposto della quota minima dei vertici deformati al primo frame idle, in metri.
+const FOOT_LIFT = {D:.08575, Dp:.06172, C:.06871, P:.02538, Q:.00231, R:.00970, O:-.00750, V:-.07763, S:-.00443};
 const GOBDEF = {
   D:  {file:'goblinD.b64.txt',  h:1.1,  w:.88, hp:2, sp:2.3, dmg:10},
   Dp: {file:'goblinDp.b64.txt', h:1.15, w:.88, hp:2, sp:1.7, dmg:15},   // 2 colpi andati a segno
   C:  {file:'goblinC2.b64.txt', h:2.8,  w:1, hp:20, sp:1.25, dmg:20},   // Grukk, Capo Goblin (boss rango C)
   P:  {file:'guardianoPigna.b64.txt', h:1.6, w:1, hp:8, sp:1.3, dmg:18}, // Guardiano Pigna: difende la capanna della riva (livello 2)
   Q:  {file:'cavaliereQuercia.b64.txt', h:2.6, w:1, hp:5, sp:1.7, dmg:0}, // Cavaliere della Quercia: boss della radura, 5 ferite (vedi BOSS)
-  R:  {file:'cavaliereRana.b64.txt', h:1.35, w:1, hp:6, sp:2.1, dmg:16}, // Cavaliere Rana: dorme sotto il ponte del bosco, lancia nella mano sinistra
+  R:  {file:'cavaliereRana.b64.txt', h:1.35, w:1, hp:6, sp:2.1, dmg:16}, // Cavaliere Rana: tormenta il famiglio sul sentiero, lancia nella mano sinistra
   // tre rane del mondo grande: si caricano solo quando Brann si avvicina (lazy), ognuna con armi e mosse sue
   O:  {file:'ranaRospo.b64.txt', h:1.35, w:1, hp:8, sp:1.35, dmg:22, lazy:1},    // Rospo con la mazza: lento, colpi pesanti
   V:  {file:'ranaVeloce.b64.txt', h:1.12, w:1, hp:3, sp:3.6, dmg:9, lazy:1},     // Rana veloce: due pugnali, rapidissima
@@ -3407,20 +3599,6 @@ function mkSpear(){ const g = new THREE.Group(); const s = new THREE.Mesh(new TH
 // lancia del Cavaliere Rana: asta lunga lungo Y, punta di ferro a foglia (il centro dell'asta sta nel pugno)
 function mkFrogSpear(){ const g = new THREE.Group(); const s = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, 1.6, 8), GOB.leather); const tip = new THREE.Mesh(new THREE.ConeGeometry(.045, .26, 4), GOB.steel); tip.position.y = .93; tip.scale.z = .45;
   const band = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .06, 8), GOB.steel); band.position.y = .78; g.add(s, tip, band); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-// "Zzz" sopra la testa di chi dorme: 3 sprite che salgono e svaniscono
-let T_ZZZ = null;
-function mkZzz(){
-  if (!T_ZZZ){ const c = cv(64), g = c.getContext('2d'); g.font = 'bold 50px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,30,60,.85)'; g.strokeText('Z', 32, 34); g.fillStyle = '#e8f1ff'; g.fillText('Z', 32, 34); T_ZZZ = tex(c, true); }
-  const grp = new THREE.Group();
-  for (let i = 0; i < 3; i++){ const s = new THREE.Sprite(new THREE.SpriteMaterial({map:T_ZZZ, transparent:true, depthWrite:false, opacity:0})); s.userData.ph = i/3; grp.add(s); }
-  return grp;
-}
-function updZzz(grp, x, y, z, t, on){
-  grp.position.set(x, y, z); let vis = false;
-  for (const s of grp.children){ const p = (t*.42 + s.userData.ph) % 1; s.position.set(Math.sin(p*5 + s.userData.ph*6)*.18 + p*.25, p*.9, 0);
-    s.scale.setScalar(.16 + p*.22); s.material.opacity = on*Math.min(1, p*5)*(1 - p); if (s.material.opacity > .01) vis = true; }
-  grp.visible = vis;
-}
 function mkGobShield(){ const g = new THREE.Group(); const f = new THREE.Mesh(new THREE.CylinderGeometry(.3, .3, .05, 20), GOB.leather); f.rotation.x = Math.PI/2; const r = new THREE.Mesh(new THREE.TorusGeometry(.3, .022, 6, 24), GOB.steel); g.add(f, r); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
 function mkCleaver(){ const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .55, 8), GOB.leather); h.position.y = .15; const bl = new THREE.Mesh(new THREE.BoxGeometry(.06, .75, .42), GOB.steel); bl.position.set(0, .75, -.14); g.add(h, bl); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
 function putOn(root, re, w, pos, rot){
@@ -3445,7 +3623,7 @@ function loadGob(k){
     for (const c of g.animations) c.tracks = c.tracks.filter(t => !t.name.endsWith('.scale'));
     m.updateMatrixWorld(true); let top = -1e9, bot = 1e9; const v = new THREE.Vector3();
     m.traverse(o => { if (o.isBone){ o.getWorldPosition(v); top = Math.max(top, v.y); bot = Math.min(bot, v.y); } });
-    const sc = GOBDEF[k].h/((top - bot) || 1); m.scale.set(sc*GOBDEF[k].w, sc, sc*GOBDEF[k].w); m.position.y = -bot*sc;
+    const sc = GOBDEF[k].h/((top - bot) || 1); m.scale.set(sc*GOBDEF[k].w, sc, sc*GOBDEF[k].w); m.position.y = -bot*sc + FOOT_LIFT[k];
     for (const c of g.animations) fixRoot(c);
     if (k === 'C') g.animations.push(grukkKneelClip(g.animations));
     GOBT[k] = {scene:m, clips:g.animations};
@@ -3576,14 +3754,13 @@ function gobUpgrade(e){
   scene.remove(e.mesh); e.mesh = holder; scene.add(holder); holder.userData = {glb:true};
   e.glb = {mixer, acts, cur:null, name:'', root:m}; e.wasFlash = false; gobPlay(e, e.gk === 'Q' ? 'wait' : 'idle'); armaRana(e);
   if (e.gk === 'Q') m.traverse(o => { if (o.isBone && /Head$/.test(o.name)) e.glb.head = o; });
-  if (e.gk === 'R'){ m.traverse(o => { if (!e.glb.head && o.isBone && /head$/i.test(o.name)) e.glb.head = o; }); e.glb.droop = e.sleeping ? 1 : 0; if (e.sleeping) gobPlay(e, 'sleep', false, .5); }
 }
 function gobPlay(e, name, once, ts){
   const q = e.glb, a = q && q.acts[name]; if (!a) return;
   if (q.name === name && !once){ a.setEffectiveTimeScale(ts || 1); return; }
   a.reset(); a.enabled = true; a.setEffectiveTimeScale(ts || 1); a.setEffectiveWeight(1);
   a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = !!once;
-  if (q.cur && q.cur !== a) a.crossFadeFrom(q.cur, .12, false);
+  if (q.cur && q.cur !== a) a.crossFadeFrom(q.cur, G.state==='talk' ? .3 : .12, false);
   a.play(); q.cur = a; q.name = name;
 }
 function startGoblinAttack(e){
@@ -3634,29 +3811,10 @@ function advanceGoblinAttack(e, dt){
 function animGoblinGlb(e, dt, near, moving){
   const q = e.glb;
   if (q.lock > 0) q.lock -= dt;                                   // colpito o parata: lascia finire la mossa
-  else if (e.sleeping) gobPlay(e, 'sleep', false, .5);
   else if (moving && GOB_MOVE[e.gk]) gobPlay(e, GOB_MOVE[e.gk][0], false, GOB_MOVE[e.gk][1]);
   else if (moving) gobPlay(e, e.gk === 'C' || e.gk === 'P' ? 'walk' : 'run', false, e.gk === 'D' ? 1.15 : e.gk === 'C' ? 1.1 : e.gk === 'P' ? 1.25 : e.gk === 'R' ? .8 : .85);
   else gobPlay(e, 'idle');
   q.mixer.update(dt); curlGrip(q.root);
-  if (q.head){ q.droop += ((e.sleeping ? 1 : 0) - q.droop)*Math.min(1, dt*3); if (q.droop > .01) q.head.rotation.x += q.droop*(.55 + Math.sin(e.t0*1.6)*.06); }   // testa china nel sonno
-}
-// Cavaliere Rana: dorme finché Brann non si avvicina troppo (o lo colpisce), poi si alza, grida e attacca
-const FROG_WAKE = 2.25, FROG_TAUNT = 2.2;
-function frogWake(e){
-  e.sleeping = false; e.wakeT = FROG_WAKE + FROG_TAUNT; e.tauntOn = false;
-  if (e.glb){ gobPlay(e, 'wake', true, 2.7/FROG_WAKE); e.glb.lock = FROG_WAKE; } else e.wakeT = .3;
-  toast('Il Cavaliere Rana si è svegliato!'); sfxSeq('gobGrunt', 2, .14, 1.6);
-}
-function frogSleep(e, dt, d){
-  if (e.sleeping){
-    if (!B.dead && ((d < 4.2 && Math.abs(B.y - e.y) < 2.5) || e.hp < e.maxHp)) frogWake(e);
-    return;
-  }
-  e.wakeT -= dt;
-  if (e.wakeT < FROG_TAUNT){ e.face = Math.atan2(B.x - e.x, B.z - e.z);
-    if (!e.tauntOn){ e.tauntOn = true; if (e.glb){ gobPlay(e, 'taunt', true, 2.83/FROG_TAUNT); e.glb.lock = FROG_TAUNT; } gobVoice(e, 'see'); } }
-  if (e.wakeT <= 0){ e.wakeT = 0; e.st = 'chase'; e.taunted = true; e.cd = .4; }
 }
 function mkBat(){
   const g = new THREE.Group();
@@ -3708,12 +3866,12 @@ function buildDummy(){
 }
 const DUMMY = buildDummy();
 function spawnAll(){
-  bossFxOff();
-  for (const e of ENT){ if (e !== DUMMY) scene.remove(e.mesh); if (e.hpbar) e.hpbar.remove(); if (e.warn) scene.remove(e.warn); if (e.zzz) scene.remove(e.zzz); } ENT.length = 0;
+  bossFxOff(); daggerTime = daggerScale = 0;
+  for (const e of ENT){ if (e !== DUMMY) scene.remove(e.mesh); if (e.hpbar) e.hpbar.remove(); if (e.warn) scene.remove(e.warn); } ENT.length = 0;
   for (const c of CHESTS) scene.remove(c.g); CHESTS.length = 0;
   for (const c of CORPSES){ scene.remove(c.e.mesh); if (c.mats) for (const m of c.mats) m.dispose(); } CORPSES.length = 0; for (const k in DROPS) DROPS[k].list.length = 0;
   if (G.chapter === 2 && woodGround){ spawnMapFoes(); return; }
-  if (G.chapter === 2){ spawnFoe(WOOD_FROG); return; }   // Cavaliere della Quercia archiviato il 15/12 (lo useremo più avanti): al suo posto il villaggio   // livello 2: Guardiano Pigna davanti alla capanna, Cavaliere Rana che dorme sotto il ponte
+  if (G.chapter === 2){ if (!G.famJoined) spawnFoe(WOOD_FROG); return; }
   DUMMY.wobble = DUMMY.mesh.rotation.z = 0;
   ENT.push(DUMMY);
   for (const d of ENEMY_DEF){
@@ -3723,8 +3881,8 @@ function spawnAll(){
 }
 // Guardiano Pigna: aspetta sulla riva davanti alla porta della capanna, guarda il sentiero da cui arriva Brann
 const WOOD_GUARDIAN = {t:'shade', gk:'P', x:WOOD_RIVER_BANK.x + 2.8, z:WOOD_RIVER_BANK.z, y:WOOD_RIVER_BANK.y, face:Math.PI/2};
-// Cavaliere Rana: dorme seduto a bordo sentiero a metà strada tra il ponte e la radura, girato verso il ponte
-const WOOD_FROG = {t:'shade', gk:'R', x:.9, z:-26.5, y:1.8, face:-.1};
+// Cavaliere Rana: sul sentiero, rivolto verso il famiglio
+const WOOD_FROG = {t:'shade', gk:'R', x:4.5, z:106, y:0, face:-Math.PI/4}; // solo per il bosco senza mappa
 // Cavaliere della Quercia: aspetta in fondo alla radura col maglio piantato a terra
 const WOOD_BOSS = {t:'shade', gk:'Q', x:-.1, z:-42, y:1.8, face:0};
 function spawnFoe(d){
@@ -3735,9 +3893,9 @@ function spawnFoe(d){
     e.maxHp = e.hp; mesh.position.set(e.x, e.y, e.z); scene.add(mesh); ENT.push(e);
     if (d.t === 'shade'){ e.gk = d.gk || 'D'; e.hp = e.maxHp = GOBDEF[e.gk].hp; e.h = 1.5; }
     if (e.gk === 'P'){ e.h = 2.1; e.rad = .75; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; }   // il goblin finto non si vede: compare il modello appena caricato
-    if (e.gk === 'R'){ e.h = 1.6; e.rad = .6; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; e.sleeping = true; e.wakeT = 0;
+    if (e.gk === 'R'){ e.h = 1.6; e.rad = .6; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false;
       const g = groundAt(e.x, e.z, e.y + 1.5); if (g !== null){ e.y = e.hy = g; mesh.position.y = g; }
-      e.zzz = mkZzz(); scene.add(e.zzz); }
+      FAM.rana = e; FAM.x = e.x + Math.sin(e.face)*1.75; FAM.z = e.z + Math.cos(e.face)*1.75; }
     if (GOB_MOVE[e.gk]){ e.h = e.gk === 'O' ? 1.6 : 1.3; e.rad = e.gk === 'O' ? .7 : .5; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; }   // rane nuove: si vede solo il modello vero
     if (e.gk === 'Q'){ e.h = 2.7; e.rad = .95; e.face = d.face || 0; mesh.rotation.y = e.face; mesh.visible = false; bossReset(e); }
     if (d.t === 'shade') gobUpgrade(e);
@@ -3879,7 +4037,7 @@ function updBoss(e, dt, dx, dz, d){
     const bx = B.x - ddx/dd*push, bz = B.z - ddz/dd*push, g = groundAt(bx, bz, B.y + .2);
     if (g !== null && Math.abs(g - B.y) < .6 && !blocked(bx, bz, B.y, .35)){ B.x = bx; B.z = bz; } else bossStep(e, ddx/dd*push/dt, ddz/dd*push/dt, dt);
   }
-  const m = e.mesh; m.position.set(e.x, e.y, e.z); if (turn) m.rotation.y += angDiff(e.face, m.rotation.y)*Math.min(1, dt*turn);
+  const m = e.mesh; m.position.set(e.x, footY(e,e.x,e.y,e.z,Math.min(.4,e.rad*.45),dt), e.z); if (turn) m.rotation.y += angDiff(e.face, m.rotation.y)*Math.min(1, dt*turn);
   q.mixer.update(dt);
   // effetti
   const wind = e.st === 'wind', aim = wind || (e.st === 'dash' && !e.hitN), kw = wind ? Math.min(1, e.bt/BOSS.wind) : 1, pulse = .5 + .5*Math.sin(G.time*(wind && e.bt > BOSS.wind - BOSS.lock ? 45 : 20));
@@ -3964,7 +4122,7 @@ function startAttack(name){
   if (name === 'spin'){ B.spinCd = 5; sfx('spin'); } else if (name !== 'bash') sfx('swing');
 }
 function hitEnt(e, a, fromX, fromZ){
-  if (!e.alive || e.st === 'summon') return false;
+  if (!e.alive || e.st === 'summon' || (e === FAM.rana && FAM.phase === 'attesa')) return false;
   if (e === DUMMY){
     e.wobble = .42;
     burst(e.x, e.y + 1.05, e.z, '#d6ad58', a.heavy ? 12 : 7, 3.2);
@@ -4535,8 +4693,11 @@ function update(dt){
           const sx = e.x + Math.sin(e.face)*2, sz = e.z + Math.cos(e.face)*2; if (Math.hypot(B.x - sx, B.z - sz) < 3.4 && Math.abs(B.y - e.y) < 1.5) hurt(30, sx, sz, 'slam');
           scene.remove(e.warn); e.warn = null; }
         if (e.slamT < -.5){ e.st = 'chase'; e.cd = 2.2; if (e.mesh.userData.armL) e.mesh.userData.armL.position.y = e.mesh.userData.armR.position.y = 2.3; }
-      } else if (e.sleeping || e.wakeT > 0){
-        frogSleep(e, dt, d);
+      } else if (e === FAM.rana && FAM.phase === 'attesa'){
+        if (e.glb && !(e.glb.lock > 0)){
+          gobPlay(e, e.finta ? 'stab' : 'taunt', true);
+          e.glb.lock = e.finta ? .85 : 2.4; e.finta = !e.finta;
+        }
       } else if (e.guardRecoil > 0){
         e.guardRecoil -= dt;
       } else if (e.st === 'attack'){
@@ -4569,12 +4730,11 @@ function update(dt){
       if (e.st !== 'summon' && !B.dead && dd < minSep && Math.abs(B.y - e.y) < 1.4){
         const ux = (e.x - B.x)/(dd || 1), uz = (e.z - B.z)/(dd || 1), push = minSep - dd;
         const ex = e.x + ux*push, ez = e.z + uz*push, g2 = groundAt(ex, ez, e.y + .2);
-        if (g2 !== null && Math.abs(g2 - e.y) < .6 && !blocked(ex, ez, e.y, e.rad*.6)){ e.x = ex; e.z = ez; } else if (!blocked(B.x - ux*push, B.z - uz*push, B.y, .35)){ B.x -= ux*push; B.z -= uz*push; }   // si sposta il nemico, Brann resta dov'è
+        if (g2 !== null && Math.abs(g2 - e.y) < .6 && !blocked(ex, ez, e.y, e.rad*.6)){ e.x = ex; e.z = ez; e.y = g2; } else if (!blocked(B.x - ux*push, B.z - uz*push, B.y, .35)){ B.x -= ux*push; B.z -= uz*push; }   // si sposta il nemico, Brann resta dov'è
       }
       if (e.warn && e.gk === 'S' && e.st !== 'attack'){ scene.remove(e.warn); e.warn = null; }   // magia interrotta
-      const m = e.mesh; m.position.set(e.x, e.y, e.z);
+      const m = e.mesh; m.position.set(e.x, footY(e,e.x,e.y,e.z,Math.min(.4,e.rad*.45),dt), e.z);
       m.rotation.y += angDiff(e.face, m.rotation.y)*Math.min(1, dt*8);
-      if (e.zzz) updZzz(e.zzz, e.x + Math.sin(e.face)*.15, e.y + 1.05, e.z + Math.cos(e.face)*.15, e.t0, e.sleeping ? 1 : 0);
       if (e.glb) animGoblinGlb(e, dt, dd < e.rad + 1.1, e.st === 'chase' && e.stun <= 0 && dd > e.rad + (GOB_RANGE[e.gk] ? GOB_RANGE[e.gk][0] + .05 : .5));
       else if (m.userData.gob) animGoblin(e, m, dt, dd < e.rad + 1.1);
       else if (e.t === 'shade'){ m.userData.body.position.y = 1.05 + Math.sin(e.t0*4)*.06; m.rotation.z = e.stun > 0 ? Math.sin(e.t0*30)*.15 : 0;
@@ -4686,7 +4846,7 @@ function enterWoods(fromStart = false){
     sunLight.color.copy(lin('#fff2c7')); sunLight.intensity = 2.1;
     fireLights.forEach(light => { light.visible = false; });
   }
-  Object.assign(G, {chapter:2, time:0, cp:-1, deaths:0, runes:0, woodCheckpoint:!fromStart && PROG.woodClearing === true});
+  Object.assign(G, {chapter:2, time:0, cp:-1, deaths:0, runes:0, famJoined:!!PROG.famJoined, woodCheckpoint:!fromStart && PROG.woodClearing === true});
   for (const q of parts) scene.remove(q.sp); parts.length = 0;
   for (const b of orbs) scene.remove(b.g); orbs.length = 0;
   for (const b of blades) scene.remove(b.g); blades.length = 0;
@@ -4695,6 +4855,7 @@ function enterWoods(fromStart = false){
   for (const f of FLY_D) f.t = 0;
   flyLive = 0; FLY_C.fill(0); flyGeo.attributes.color.needsUpdate = true;
   for (const c of CHESTS) if (c.spr) c.spr.material.dispose();
+  Object.assign(FAM,{free:!G.famJoined, phase:"attesa", rana:null, tempo:0});
   spawnAll(); updDrops(0); respawn(); B.inv = 0;
   nearChest = null; nearGate = false; chestLessonPending = false;
   camPitch = .34; camD = 5.6; camSnap = 0;
@@ -4777,6 +4938,8 @@ function updateGateReveal(dt){
 }
 let menuT = 0, camD = 6;
 function solidAt(x, y, z){
+  if (woodGround?.volta && z>=-1.5 && z<=3.5 && Math.abs(x+108)<2 && y>-2.2 &&
+      (x+108)**2+(y+2.2)**2>1.7**2 && y<.8) return true;
   if (woodGround){ const k = woodGround.cell(x, z); if (k >= 0 && y < woodGround.h(x, z) + .25 && y > woodGround.h(x, z) - 1.2) return true; if (woodGround.trunk(x, z, .3)) return true; }
   for (const s of SURF){
     if (s.on === false || s.rail || (s.c && s.r < .6) || !inside(s,x,z,.3)) continue;
@@ -4955,9 +5118,34 @@ function miniMap(){
   g.beginPath(); g.moveTo(0, -21); g.lineTo(15, 16); g.lineTo(0, 8); g.lineTo(-15, 16); g.closePath();
   g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#2a1408'; g.stroke(); g.fillStyle = '#ffd36b'; g.fill();
 }
+// Campioni sul terreno continuo, senza scandire SURF per ogni piede.
+// Il centro logico prevale su ponti, pavimenti e durante i salti.
+function footY(o, x, y, z, r, dt){
+  const w = woodGround;
+  if (CASA.in && o === B && r && Math.abs(x-CASA.x) < 3.25 && Math.abs(z-CASA.z-.3) < 2.1 && Math.abs(y-CASA.y) < .02) return y+.01;
+  if (!w || !r || !w.inZone(x,z) || Math.abs(w.h(x,z)-y) > .035){
+    o.footOffset = 0; return y;
+  }
+  const hi = Math.max(y, w.h(x-r,z), w.h(x+r,z), w.h(x,z-r), w.h(x,z+r));
+  const lift = Math.min(r*.75, (hi-y)*.85);
+  const prev = o.footOffset ?? lift;
+  o.footOffset = prev + (lift-prev)*(1-Math.exp(-22*dt));
+  return y + o.footOffset;
+}
+// Una sola draw call per tutte le ombre aggiuntive.
+const contacts = new THREE.InstancedMesh(blob.geometry, new THREE.MeshBasicMaterial({
+  color:0x130e09, transparent:true, opacity:.26, depthWrite:false
+}), 128);
+contacts.frustumCulled = false; contacts.count = 0; scene.add(contacts);
+const disk = new THREE.Object3D(); disk.rotation.x = -Math.PI/2;
+function contact(x,y,z,r){
+  if (contacts.count >= 128) return;
+  disk.position.set(x,y+.025,z); disk.scale.setScalar(r/.55); disk.updateMatrix();
+  contacts.setMatrixAt(contacts.count++,disk.matrix);
+}
 function render(dt){
   if (mixer) mixer.update(dt);
-  pl.position.set(B.x, B.y, B.z); pl.rotation.order = 'YXZ'; pl.rotation.x = 0;
+  pl.position.set(B.x, footY(B,B.x,B.y,B.z,B.onGround ? .21 : 0,dt), B.z); pl.rotation.order = 'YXZ'; pl.rotation.x = 0;
   if (B.state === 'roll'){   // capriola all'indietro attorno al centro del corpo
     const t = Math.min(1, B.stT/.5), e2 = t*t*(3 - 2*t), a = -Math.PI*2*e2, c = .8, lz = -c*Math.sin(a), yw = pl.rotation.y;
     pl.rotation.x = a; pl.position.x += Math.sin(yw)*lz; pl.position.z += Math.cos(yw)*lz; pl.position.y += c - c*Math.cos(a) + Math.sin(Math.PI*t)*.35;
@@ -4966,10 +5154,11 @@ function render(dt){
     const turn = angDiff(B.face, pl.rotation.y), spd = Math.hypot(B.vx, B.vz);
     pl.rotation.y += turn*Math.min(1, dt*(B.state === 'move' ? 10 : 16));
     pl.rotation.z += ((B.state === 'dash' ? -.32*(B.dashDir.x*Math.cos(pl.rotation.y) - B.dashDir.z*Math.sin(pl.rotation.y)) : clamp(-turn*spd*.045, -.16, .16)*(B.onGround ? 1 : .3)) - pl.rotation.z)*Math.min(1, dt*(B.state === 'dash' ? 18 : 8));   // si piega nelle curve
-    model.visible = G.state === 'gateReveal' || !(B.inv > 0 && !B.dead && Math.floor(G.time*16)%2);
+    model.visible = G.state === 'talk' || G.state === 'gateReveal' || !(B.inv > 0 && !B.dead && Math.floor(G.time*16)%2);
   }
   const gTop = groundAt(B.x, B.z, B.y + .1); blob.visible = gTop !== null; if (gTop !== null){ blob.position.set(B.x, gTop + .03, B.z); blob.material.opacity = .35*clamp(1 - (B.y - gTop)/4, .2, 1); }
   const charging = G.state === 'play' && (keys.a || touch.a) && !B.atkUsed && B.atkHeld > .1 && B.state === 'move';
+  updateDagger(dt, charging);
   ring.visible = charging || B.state === 'chop'; ring.scale.setScalar(1 + (charging ? Math.min(1, B.atkHeld/.32)*.6 : .6));
   sunLight.position.set(B.x + 18, B.y + 26, B.z - 30); sunLight.target.position.set(B.x, B.y, B.z);
   updWfx(dt);
@@ -5008,10 +5197,10 @@ function render(dt){
     const free = camFree(tx, ty, tz, ux, uy, uz, dist + .6);
     const goal = Math.max(1.4, free - .6);
     if (goal < camD) camD = goal; else camD += (goal - camD)*Math.min(1, dt*2.5);
-    const want = new THREE.Vector3(tx + ux*camD, ty + uy*camD, tz + uz*camD);
+    const want = _fv.set(tx + ux*camD, ty + uy*camD, tz + uz*camD);
     camPos.lerp(want, Math.min(1, dt*(goal < dist - .1 ? 20 : 8)));
     const doorView = G.chapter === 1 && GATE.opening ? easeGateCamera(GATE.open / .5) : 0;
-    camLook.lerp(new THREE.Vector3(tx, ty + doorView * 1.3, tz - doorView * 1.6), Math.min(1, dt*12));
+    camLook.lerp(_fw.set(tx, ty + doorView * 1.3, tz - doorView * 1.6), Math.min(1, dt*12));
   }
   let sx = 0, sy = 0;
   if (G.shake > 0){ G.shake = Math.max(0, G.shake - dt); sx = rnd(-1,1)*G.shake*.3; sy = rnd(-1,1)*G.shake*.3; }
@@ -5022,10 +5211,20 @@ function render(dt){
   cam.lookAt(camLook.x + sx, camLook.y + sy, camLook.z);
   SKY.sky.position.copy(cam.position);
 
+  contacts.count = 0;
+  if (CASA.in && CASA.guard){
+    const p = CASA.guard.p.position;
+    contact(CASA.x+p.x,CASA.y,CASA.z+p.z,.44);
+  } else for (const e of ENT){
+    if (e.alive && e.gk && e.mesh.parent && e.mesh.visible && (B.x-e.x)**2+(B.z-e.z)**2 < 625)
+      contact(e.x,e.y,e.z,e.rad*.84);
+  }
+  famUpdate(dt);
+  contacts.instanceMatrix.needsUpdate = contacts.count > 0;
   R.render(scene, cam);
 
   if (G.flash > 0) G.flash -= dt;
-  famUpdate(dt); casaUpdate(dt); regnoUpdate(dt);
+  casaUpdate(dt); regnoUpdate(dt);
   $('#flash').style.opacity = Math.max(0, G.flash)*.9;
   if (G.state === 'play' || G.state === 'pause'){
     $('#hpfill').style.width = (B.hp/B.maxHp*100) + '%'; cuori(); potereCd();
@@ -5515,7 +5714,7 @@ $('#pmZMeno').addEventListener('click', () => { PM.mz.k = Math.max(PM.mz.min || 
 const PM_BEST = [
   {k:'D', img:'tex/bestiario-goblin.framed.jpeg', dove:'Le Rovine'}, {k:'Dp', img:'tex/bestiario-scudiero.framed.jpeg', dove:'Le Rovine · il ponte'}, {k:'C', img:'tex/bestiario-grukk.framed.jpeg', dove:'Le Rovine · la Porta'},
   {k:'P', img:'tex/bestiario-pigna.jpg', dove:'Il bosco · la capanna della riva', n:'Guardiano Pigna', d:'Difende la capanna della riva. Sotto le scaglie di pigna non si capisce dove finisca il legno.'},
-  {k:'R', img:'tex/bestiario-rana.jpg', dove:'Il bosco · sotto il ponte', n:'Cavaliere Rana', d:'Dorme sotto il ponte del bosco. Combatte con una lancia nella mano sinistra.'},
+  {k:'R', img:'tex/bestiario-rana.jpg', dove:'Il bosco · sul sentiero', n:'Cavaliere Rana', d:'Cerca di catturare un portafortuna. Combatte con una lancia nella mano sinistra.'},
   {k:'O', img:'tex/bestiario-rospo.jpg', dove:'La strada est · verso il villaggio dei funghi', n:'Rospo con la mazza', d:'Sbarra la strada per il villaggio dei funghi. Lento, ma la sua mazza fa tremare la terra.'},
   {k:'V', img:'tex/bestiario-veloce.jpg', dove:'La strada ovest · prima del campo', n:'Rana veloce', d:'Aspetta nascosta lungo la strada del campo. Due pugnali e salti rapidissimi.'},
   {k:'S', img:'tex/bestiario-sciamana.jpg', dove:'Il cerchio di pietre · oltre i funghi', n:'Sciamana delle rane', d:'Prega nel cerchio di pietre. Resta lontana e fa cadere la magia dove stai: esci dal cerchio verde!'},
@@ -5543,9 +5742,9 @@ let last = performance.now();
    Dialogo "da film" portato dall'anteprima approvata (modelli/arciere-bosco/dialogo.html): bande nere, chat a fumetti, inquadrature dai due personaggi, gesti veri. */
 const TK_COPIONE = [
   {chi:'A', t:'Fermo lì, nano! …Ah. Scusa. Credevo fossi una di quelle rane.', inq:'A', gesto:'spiega'},
-  {chi:'B', t:'Rane? Ne ho incrociate un paio. Brutti ceffi, puzzano di stagno.', inq:'B', gesto:'parla1', reazione:'annuisce'},
+  {chi:'B', t:'Rane? Ne ho incrociate un paio. Brutti ceffi, puzzano di stagno.', inq:'B', gesto:'notesta'},
   {chi:'A', t:'Stanotte mi hanno rubato la faretra. Senza frecce sono solo uno con un bastone storto.', inq:'Avicino', gesto:'parla2'},
-  {chi:'B', t:'E dove sono finite, queste rane?', inq:'due', gesto:'braccio'},
+  {chi:'B', t:'E dove sono finite, queste rane?', inq:'due', gesto:'domanda'},
   {chi:'A', t:'Una grossa con la mazza, una blu veloce come il vento… e una vecchia che fa magie.', inq:'A', gesto:'parla1'},
   {scelta:['Ci penso io!', 'Ci devo pensare']}];
 const TK_RISPOSTE = {'Ci penso io!':[{chi:'A', t:'Grazie, amico. Riportami la faretra e te ne sarò molto riconoscente. Non te ne pentirai.', inq:'Avicino', gesto:'grazie'}],
@@ -5553,14 +5752,14 @@ const TK_RISPOSTE = {'Ci penso io!':[{chi:'A', t:'Grazie, amico. Riportami la fa
 const TK_DOPO = [{chi:'A', t:'Le rane sono ancora là fuori, verso il villaggio dei funghi. Riportami la faretra!', inq:'Avicino', gesto:'spiega'}];
 const TK_RIDATA = [   // Brann riporta la faretra
   {chi:'A', t:'La mia faretra! L\'hai trovata davvero!', inq:'Avicino', gesto:'grazie'},
-  {chi:'B', t:'Le rane non ruberanno più niente. Le ho battute tutte e tre.', inq:'B', gesto:'pugni', reazione:'annuisce'},
+  {chi:'B', t:'Le rane non ruberanno più niente. Le ho battute tutte e tre.', inq:'B', gesto:'chiacchiera'},
   {chi:'A', t:'Prendi queste monete, amico. E se ti serve una freccia ben tirata, sai dove trovarmi.', inq:'A', gesto:'spiega'}];
 const TK_FINE = [{chi:'A', t:'Con la faretra piena le rane stanno alla larga. Grazie ancora, amico!', inq:'Avicino', gesto:'annuisce'}];
-const TK_GESTO_B = {'Ci penso io!':'pugni', 'Ci devo pensare':'spalle'};
-const TK_PARLA = {A:['parla1', 'parla2', 'spiega'], B:['parla1', 'parla2', 'braccio']}, TK_CALMO = {A:'calmo', B:'idle'}, TK_LOOP = new Set(['parla1', 'parla2', 'idle', 'calmo']);
+const TK_GESTO_B = {'Ci penso io!':'duemani', 'Ci devo pensare':'pensa'};
+const TK_LOOP = new Set(['idle','calmo']);
 const TK_NOME = {A:'Arciere', B:'Nael'}, TK_PIC = {A:'tex/ritratto-arciere.jpg', B:'tex/ritratto-nael.jpg'};
 const TK = {placed:false, x:0, y:0, z:0, face:0, want:null, asked:false, grp:null, mix:null, act:{}, cur:null, spina:null, fase:'', riga:0, lista:[], scrive:null, attesa:0, scelto:'',
-  cp:new THREE.Vector3(), ct:new THREE.Vector3(), sp:new THREE.Vector3(), st:new THREE.Vector3(), shotZ:0, shotT:0, bOnce:false, calmaT:0, reazT:0, reaz:''};
+  cp:new THREE.Vector3(), ct:new THREE.Vector3(), sp:new THREE.Vector3(), st:new THREE.Vector3(), shotZ:0, shotT:0, bOnce:false, guardia:0};
 { const st = document.createElement('style'); st.textContent = `
 body.film #wrap>:not(#gl){opacity:0!important;pointer-events:none!important;transition:opacity .35s}
 .tk{font-family:"Rubik",system-ui,sans-serif;color:#f6e7c8;-webkit-user-select:none;user-select:none}
@@ -5595,7 +5794,7 @@ body.film #tkSalta{opacity:.8}
   pb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#f2b65a" stroke-width="2"><path d="M4 5h16v10H9l-5 4z"/></svg>PARLA'; document.body.appendChild(pb);
   pb.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); tkApri(); });
   ui.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.stopPropagation(); tkAvanti(); });
-  document.getElementById('tkSalta').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); tkChiudi(''); });
+  document.getElementById('tkSalta').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); if (TK.incontro) famFine(); else tkChiudi(''); });
 }
 const tkEl = id => document.getElementById(id);
 function tkSuono(k){
@@ -5632,11 +5831,11 @@ function tkCarica(){
   } catch(e){ console.warn('gesti Brann', e); } });
 }
 function tkPosa(chi, n, f){
-  if (chi === 'B'){ const a = actions[n]; if (!a) return; play(n, !TK_LOOP.has(n), f ?? .3); TK.bOnce = !TK_LOOP.has(n); return; }
+  if (chi === 'B'){ const a = actions[n]; if (!a) n = 'idle'; play(n, !TK_LOOP.has(n), f ?? .3); TK.bOnce = !TK_LOOP.has(n); return; }
   const a = TK.act[n]; if (!a || a === TK.cur) return; f = f ?? .35;
-  a.reset(); a.setLoop(TK_LOOP.has(n) ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.fadeIn(f).play(); if (TK.cur) TK.cur.fadeOut(f); TK.cur = a;
+  a.reset(); a.setLoop(TK_LOOP.has(n) ? THREE.LoopRepeat : THREE.LoopOnce); a.clampWhenFinished = true; a.play(); if (TK.cur) a.crossFadeFrom(TK.cur, f, false); TK.cur = a;
 }
-function tkFinito(chi, a){ if (a && TK_LOOP.has(a.getClip().name)) return; const parlando = TK.scrive && TK.scrive.chi === chi; tkPosa(chi, parlando ? TK_PARLA[chi][Math.random()*2|0] : TK_CALMO[chi], .45); }
+function tkFinito(chi, a){ if (chi === 'B' || a === TK.cur) tkPosa(chi, chi === 'B' ? 'idle' : 'calmo', .3); }
 function tkInquadra(nome){   // inquadrature calcolate dalle posizioni dei due personaggi (come nell'anteprima)
   const bx = B.x, bz = B.z, ax = TK.x, az = TK.z, y0 = Math.min(B.y, TK.y); let dx = ax - bx, dz = az - bz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   const nx = -dz, nz = dx, mx = (bx + ax)/2, mz = (bz + az)/2;
@@ -5646,8 +5845,74 @@ function tkInquadra(nome){   // inquadrature calcolate dalle posizioni dei due p
     B:[ax + dx*.3 - nx*.9, 1.2, az + dz*.3 - nz*.9, bx - nx*.15, .8, bz - nz*.15, .4]}[nome] || null;
   if (!S) return; TK.sp.set(S[0], y0 + S[1], S[2]); TK.st.set(S[3], y0 + S[4], S[5]); TK.shotZ = S[6]; TK.shotT = 0;
 }
+const SFIDA = [
+  ['B','domanda','Ehi! Che stai facendo?'],
+  ['R','taunt','E tu chi saresti? Il re delle pozzanghere? Fila, ragazzino!'],
+  ['F','hop','Pii! Aiuto! Si diverte a punzecchiarmi! Rischio di lasciarci le squame!'],
+  ['R','idle','Questa lucertola, me lo sento, porta fortuna. Me la tengo.'],
+  ['F','talk','Ha detto che mi tiene… per cena!'],
+  ['B','lasciaperdere','Lascia stare quell’animaletto. Non ho alcuna voglia di lottare: ti conviene andartene.'],
+  ['R','taunt','Ah, ah! Una sfida! Vediamo a chi porta fortuna la lucertola!','block']
+];
+const AMICIZIA = [
+  ['F','gioia','Grazie! Mi tremavano perfino le branchie.'],
+  ['B','domanda2','Come ti chiami? Ti accompagno a casa.'],
+  ['F','talk','Mi sono svegliato nel bosco. Non ricordo chi sono, né da dove vengo.'],
+  ['F','talk','E non so dove andare. Posso venire con te?'],
+  ['F','talk','Sono piccolo, ma so fare la guardia. E a quanto pare porto fortuna!'],
+  ['B','duemani','Allora per ora ti chiamerò Lù. Ti va il posto sulla spalla?'],
+  ['F','gioia','Lù! Mi piace. Da lassù vedrò arrivare le rane!']
+];
+TK_NOME.R='Cavaliere Rana'; TK_NOME.F='Famiglio'; TK_PIC.R='tex/bestiario-rana.jpg';
+{
+  const c=document.createElement('canvas'); c.width=c.height=96;
+  const g=c.getContext('2d'); g.fillStyle='#56d4c7'; g.fillRect(0,0,96,96);
+  g.fillStyle='#f795b1'; g.beginPath(); g.arc(48,48,41,0,Math.PI*2); g.fill();
+  g.fillStyle='#fff5db'; g.font='64px serif'; g.textAlign='center'; g.fillText('✦',48,70);
+  TK_PIC.F=c.toDataURL();
+}
+function famApri(dopo){
+  tkEl('tkNome').textContent=dopo ? 'UN POSTO SULLA SPALLA' : 'IL CAVALIERE RANA';
+  const t=dopo ? FAM : FAM.rana;
+  G.state='talk'; resetTouch(); for (const k in keys) keys[k]=false;
+  B.vx=B.vz=B.atkHeld=0; B.state='move'; B.face=Math.atan2(t.x-B.x,t.z-B.z);
+  play('idle',false,.3); document.body.classList.add('film'); tkEl('tkParla').hidden=true;
+  Object.assign(TK,{incontro:true,lista:(dopo?AMICIZIA:SFIDA).map(([chi,gesto,t,poi])=>({chi,gesto,t,poi})),
+    riga:0,attesa:0,scrive:null,scelto:'',ridata:false,guardia:0,bOnce:false});
+  TK.cp.copy(camPos); TK.ct.copy(camLook); tkSuono('whoosh'); tkProssima();
+}
+function famInquadra(L){
+  const e=FAM.rana, piccolo=L.chi==='F', nael=L.chi==='B';
+  const p=nael ? B : piccolo ? FAM : e, q=nael ? (e.alive ? e : FAM) : B;
+  const ang=Math.atan2(q.x-p.x,q.z-p.z)+.38, dist=piccolo ? .88 : 2.35;
+  const y=piccolo ? (woodGround?.h(p.x,p.z) ?? B.y)+.16 : p.y+(nael?1.18:.93);
+  TK.st.set(p.x,y,p.z); TK.sp.set(p.x+Math.sin(ang)*dist,y+.26,p.z+Math.cos(ang)*dist);
+  TK.shotT=0; TK.shotZ=dist*.1;
+  tkPosa('B',nael ? L.gesto : 'idle');
+  famClip(piccolo ? L.gesto : 'idle');
+  TK.guardia = L.poi ? 1.15 : 0;
+  if (e.alive){
+    e.face=Math.atan2(B.x-e.x,B.z-e.z);
+    const nome=L.chi==='R' ? L.gesto : 'idle';
+    gobPlay(e,nome,nome!=='idle');
+  }
+}
+function famFine(){
+  TK.incontro=false; tkChiudi('');
+  const e=FAM.rana; FAM.tempo=0;
+  if (e.alive){ e.face=Math.atan2(B.x-e.x,B.z-e.z); FAM.phase='lotta'; e.st='chase'; e.cd=.55; if (e.glb) e.glb.lock=0; }
+  else {
+    FAM.phase='salto'; famClip('hop');
+    if (!FAM.m || !FAM.arm || HERO!=='brann') famUnito();
+  }
+}
+function famUnito(){
+  FAM.free=false; FAM.rana=null; G.famJoined=PROG.famJoined=true; saveProg();
+  toast('Il famiglio si è unito a te!');
+}
 function tkApri(){
   if (G.state !== 'play' || !TK.grp || B.dead) return;
+  tkEl('tkNome').textContent="L’ARCIERE DEL BOSCO";
   G.state = 'talk'; document.body.classList.add('film'); tkEl('tkParla').hidden = true; tkSuono('whoosh');
   for (const k in keys) keys[k] = false; for (const k in touch) if (typeof touch[k] === 'boolean') touch[k] = false;
   B.face = Math.atan2(TK.x - B.x, TK.z - B.z); TK.want = Math.atan2(B.x - TK.x, B.z - TK.z); B.vx = B.vz = 0; play('idle', false, .3);
@@ -5657,7 +5922,7 @@ function tkApri(){
 function tkChiudi(msg){
   if (G.state !== 'talk') return;
   document.body.classList.remove('film'); tkEl('tkTocca').classList.remove('on'); const ch = tkEl('tkChat'); for (const m of ch.children) m.classList.remove('on'); setTimeout(() => ch.innerHTML = '', 300);
-  TK.scrive = null; TK.fase = ''; TK.want = null; G.state = 'play'; tkSuono('whoosh'); tkPosa('A', 'calmo', .5); play('idle', false, .3); TK.bOnce = false;
+  TK.scrive = null; TK.fase = ''; TK.want = null; G.state = 'play'; tkSuono('whoosh'); tkPosa('A', 'calmo', .3); play('idle', false, .3); TK.bOnce = false;
   if (msg) toast(msg);
   if (TK.scelto === 'Ci penso io!' && !PROG.faretra){ PROG.faretra = 1; saveProg(); tkFaretraGia(); }
   if (TK.ridata && PROG.faretra === 2){   // missione compiuta: monete ed esperienza saltano fuori davanti all'arciere
@@ -5672,17 +5937,18 @@ function tkFaretraGia(){   // missione accettata quando le tre rane erano già s
   G.faretraChest = true; spawnChest(u.x, groundAt(u.x, u.z, 60) ?? WMAP.h(u.x, u.z), u.z, 'faretra'); setTimeout(() => toast('Le rane le hai già battute: la faretra è dove è caduta l\'ultima'), 2900);
 }
 function tkProssima(){
-  if (TK.riga >= TK.lista.length){ tkChiudi(TK.scelto === 'Ci penso io!' && !PROG.faretra ? 'Missione: la faretra rubata' : ''); return; }
+  if (TK.riga >= TK.lista.length){ if (TK.incontro) return famFine(); tkChiudi(TK.scelto === 'Ci penso io!' && !PROG.faretra ? 'Missione: la faretra rubata' : ''); return; }
   const L = TK.lista[TK.riga++], ch = tkEl('tkChat');
-  if (L.scelta){ tkScelte(L.scelta); return; }
-  tkInquadra(L.inq || L.chi);
+  if (L.scelta){ tkPosa('A','calmo'); tkPosa('B','idle'); tkScelte(L.scelta); return; }
+  if (TK.incontro) famInquadra(L); else tkInquadra(L.inq || L.chi);
   for (const m of ch.children) m.classList.add('old'); while (ch.children.length > 1) ch.firstChild.remove();
   const el = document.createElement('div'); el.className = 'tkm' + (L.chi === 'B' ? ' r' : '');
   el.innerHTML = '<div class="tkpic" style="background-image:url(' + TK_PIC[L.chi] + ')"></div><div class="tkbub"><b>' + TK_NOME[L.chi] + '</b><span class="tkdots"><span></span><span></span><span></span></span></div>';
   ch.appendChild(el); requestAnimationFrame(() => el.classList.add('on')); tkEl('tkTocca').classList.remove('on'); tkSuono('pop');
-  const altro = L.chi === 'A' ? 'B' : 'A'; TK.calmaT = 0;
-  tkPosa(L.chi, L.gesto || TK_PARLA[L.chi][Math.random()*3|0]); tkPosa(altro, TK_CALMO[altro]);
-  TK.reaz = L.reazione ? altro + ':' + L.reazione : ''; TK.reazT = .9;
+  if (!TK.incontro){
+    tkPosa('A', L.chi==='A' ? L.gesto : 'calmo');
+    tkPosa('B', L.chi==='B' ? L.gesto : 'idle');
+  }
   TK.scrive = {el:el.querySelector('.tkbub'), t:L.t, i:0, ritardo:.55, chi:L.chi};
 }
 function tkScelte(op){
@@ -5692,7 +5958,7 @@ function tkScelte(op){
       TK.lista = [{chi:'B', t:o, inq:'B', gesto:TK_GESTO_B[o]}].concat(TK_RISPOSTE[o]); TK.riga = 0; tkProssima(); }); w.appendChild(b); }
   tkEl('tkChat').appendChild(w); tkEl('tkTocca').classList.remove('on');
 }
-function tkRigaFinita(){ TK.scrive = null; tkEl('tkTocca').classList.add('on'); TK.calmaT = .9; }
+function tkRigaFinita(){ TK.scrive = null; tkEl('tkTocca').classList.add('on'); }
 function tkAvanti(){
   if (G.state !== 'talk') return; const s = TK.scrive;
   if (s){ if (s.ritardo > 0) return; s.el.innerHTML = '<b>' + TK_NOME[s.chi] + '</b>' + s.t; TK.lastChi = s.chi; tkRigaFinita(); return; }
@@ -5716,9 +5982,10 @@ function arciere(dt){   // ogni fotogramma: caricamento da vicino, tasto PARLA, 
   TK.mix.update(dt);
   if (TK.spina && TK.cur === TK.act.calmo){ TK.spina.rotation.x += .025*Math.sin(G.time*1.9); TK.spina.rotation.z += .012*Math.sin(G.time*.9); }
   if (G.state !== 'talk') return;
+  tkFilm(dt);
+}
+function tkFilm(dt){
   if (TK.bOnce && curAct && !curAct.isRunning()){ TK.bOnce = false; tkFinito('B', null); }
-  if (TK.reaz && (TK.reazT -= dt) <= 0){ const [c, n] = TK.reaz.split(':'); TK.reaz = ''; tkPosa(c, n); }
-  if (TK.calmaT > 0 && (TK.calmaT -= dt) <= 0){ for (const c of ['A', 'B']){ const cur = c === 'A' ? TK.cur : curAct; if (cur && TK_LOOP.has(cur.getClip().name) && cur.getClip().name !== TK_CALMO[c]) tkPosa(c, TK_CALMO[c], .6); } }
   const s = TK.scrive;
   if (s){ if (s.ritardo > 0){ s.ritardo -= dt; if (s.ritardo <= 0) s.el.innerHTML = '<b>' + TK_NOME[s.chi] + '</b>'; }
     else { const n = Math.min(s.t.length, s.i + dt*38); if (Math.floor(n) > Math.floor(s.i) && Math.floor(n)%3 === 0) tkSuono('tic'); s.i = n;
@@ -5730,6 +5997,129 @@ function arciere(dt){   // ogni fotogramma: caricamento da vicino, tasto PARLA, 
   TK.cp.x += (TK.st.x - lx*ka + lx/ll*dolly - TK.cp.x)*k; TK.cp.y += (TK.st.y - ly*ka + ly/ll*dolly - TK.cp.y)*k; TK.cp.z += (TK.st.z - lz*ka + lz/ll*dolly - TK.cp.z)*k;
   TK.ct.lerp(TK.st, k);
 }
+// ---------- personaggi del villaggio ----------
+// x, z = misure del villaggio (0,0 = porta sud, nord = z negativo); su = quota del piano sopra la base; chi = nome mostrato da vicino.
+// alt = altezza vera in metri dalla suola alla testa (Nael 1,68); cima = quota della testa nel modello, senza ciuffi e creste; r = ingombro. Rotazione in radianti. Nessuna registrazione fra i bersagli di ENT.
+const abitantiBosco = [
+  {chi:'Bastian', nome:'soldato-castello',   file:'png-soldato-castello.b64.txt',   alt:1.88, cima:.945, r:.95,  x:2.2,   z:-4.8,  rot:-.25},       // di guardia alla porta
+  {chi:'Liselle', nome:'cameriera-gilda',    file:'png-cameriera-gilda.b64.txt',    alt:1.70, cima:.98,          x:4.9,   z:-27.2, rot:-.5},        // tra le bancarelle
+  {chi:'Zahir',   nome:'lottatore-dune',     file:'png-lottatore-dune.b64.txt',     alt:1.72, cima:.96,          x:-4.7,  z:-33.6, rot:.6},         // alla fontana
+  {chi:'Nerine',  nome:'maga-campanule',     file:'png-maga-campanule.b64.txt',     alt:1.58, cima:.945,         x:-5.4,  z:-44.6, rot:.5, prato:true},         // in riva al ruscello
+  {chi:'Rowan',   nome:'arciere-viandante',  file:'png-arciere-viandante.b64.txt',  alt:1.76, cima:.97,          x:19.4,  z:-28.4, rot:-1.3},       // strada a est
+  {chi:'Aceryn',  nome:'spadaccina-acero',   file:'png-spadaccina-acero.b64.txt',   alt:1.75, cima:.975,         x:-18.7, z:-32.7, rot:1.3},        // sotto l'albero rosa, a ovest
+  {chi:'Valdren', nome:'cavaliere-smeraldo', file:'png-cavaliere-smeraldo.b64.txt', alt:1.86, cima:.975,         x:4.9,   z:-59.4, rot:-.6},        // ai piedi della scalinata
+  {chi:'Vesper',  nome:'duellante-notte',    file:'png-duellante-notte.b64.txt',    alt:1.80, cima:.975,         x:-22.4, z:-59.6, rot:1},          // in disparte, a nord-ovest
+  {chi:'Carilia', nome:'campanara',          file:'png-campanara.b64.txt',          alt:1.80, cima:.985,         x:27,    z:-62.6, rot:-.3},        // davanti alla cappella
+  {chi:'Gorvald', nome:'custode-maglio',     file:'png-custode-maglio.b64.txt',     alt:2.50, cima:.97,  r:1.25, x:2.3,   z:-80.9, rot:-.15, su:6}  // davanti al portone del castello
+];
+for (const p of abitantiBosco){ p.x += REGNO_O.x; p.z += REGNO_O.z; }
+let boscoInCarica = false;
+function liberaAbitante(p){
+  p.mx.stopAllAction();
+  p.mx.uncacheRoot(p.m);
+  scene.remove(p.grp);
+  p.m.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    if (o.skeleton) o.skeleton.dispose();
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]){
+      for (const v of Object.values(mat)) if (v && v.isTexture) v.dispose();
+      mat.dispose();
+    }
+  });
+  p.grp = p.m = p.mx = p.idle = p.gesto = p.corpo = null;
+  if (p.tag) p.tag.style.display = 'none';
+  p.salutato = false;
+}
+function caricaAbitante(p){
+  boscoInCarica = true;
+  loadGlb(p.file, g => {
+    boscoInCarica = false;
+    const m = g.scene, grp = new THREE.Group(), mx = new THREE.AnimationMixer(m);
+    m.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      o.receiveShadow = true; p.corpo = o;
+      o.geometry.computeBoundingBox();
+      o.geometry.computeBoundingSphere(); o.geometry.boundingSphere.radius *= 1.35;   // margine per i gesti: fuori dall'inquadratura non si disegna
+      o.material.color.setRGB(.78,.65,.55);   // il sole del bosco sbianca la pelle: smorza e scalda
+      const box = o.geometry.boundingBox, scala = p.alt/p.cima/(box.max.y-box.min.y);
+      m.scale.setScalar(scala);
+      m.position.y = -box.min.y*scala;
+    });
+    for (const c of g.animations){ fixRoot(c); p[c.name] = mx.clipAction(c); }
+    p.gesto.setLoop(THREE.LoopOnce,1);
+    p.gesto.clampWhenFinished = true;
+    p.idle.play();
+    mx.update(0);
+    grp.add(m);
+    Object.assign(p,{m,grp,mx});
+    if (G.chapter !== 2 || Math.hypot(B.x-p.x,B.z-p.z)>95){ liberaAbitante(p); return; }
+    const base = REGNO_O.y + (p.su || 0);
+    grp.position.set(p.x,p.prato || p.su ? groundAt(p.x,p.z,base + .3) ?? base : base + .03,p.z);   // strade e piazza sono disegnate un po' sopra il suolo calcolato
+    grp.rotation.order = 'YXZ';
+    grp.rotation.y = p.rot;
+    grp.visible = false;
+    scene.add(grp);
+  },null,e => { boscoInCarica = false; p.riprova = performance.now()+10000; console.warn(p.file,e); });
+}
+// Nome sopra la testa quando Nael è vicino (HTML, nessuna draw call)
+function targhetta(p){
+  const su = p.grp.visible && p.d<7 && G.state==='play' ? toScreen(p.x,p.grp.position.y+p.alt/p.cima+.2,p.z) : null;
+  if (!su){ if (p.tag) p.tag.style.display = 'none'; return; }
+  if (!p.tag){
+    p.tag = document.createElement('div'); p.tag.textContent = p.chi;
+    p.tag.style.cssText = 'position:absolute;left:0;top:0;font:700 14px "Cinzel",Georgia,serif;letter-spacing:.06em;color:#ffe2a6;text-shadow:0 1px 1px #000,0 0 3px #000,0 0 3px #000,0 0 7px rgba(0,0,0,.9);white-space:nowrap;will-change:transform';
+    WFX.appendChild(p.tag);
+  }
+  p.tag.style.display = 'block';
+  p.tag.style.opacity = String(Math.min(1,(7-p.d)*1.2));
+  p.tag.style.transform = 'translate('+su[0]+'px,'+Math.max(22,su[1])+'px) translate(-50%,-100%)';
+}
+function aggiornaBosco(dt){
+  const qui = G.chapter === 2 && WMAP && woods && !CASA.in;
+  let prossimo = null;
+  for (const p of abitantiBosco){
+    const dx = B.x-p.x, dz = B.z-p.z;
+    p.d = qui ? Math.hypot(dx,dz) : Infinity;
+    if (p.d>8) p.salutato = false;
+    if (p.d>95){ if (p.grp) liberaAbitante(p); continue; }
+    if (!p.grp){
+      if (!boscoInCarica && p.d<52 && (!prossimo || p.d<prossimo.d) && !(performance.now()<p.riprova)) prossimo = p;
+      continue;
+    }
+    p.grp.visible = p.d<=60;
+    targhetta(p);
+    if (!p.grp.visible) continue;
+    p.corpo.castShadow = p.d<16;
+    const r = p.r || .8;
+    if (p.d<r && Math.abs(B.y-p.grp.position.y)<1.5 && G.state==='play'){
+      B.x = p.x + (p.d ? dx/p.d : 1)*r;
+      B.z = p.z + (p.d ? dz/p.d : 0)*r;
+    }
+    const rot = p.grp.rotation, delta = (p.d<=4 ? Math.atan2(dx,dz) : p.rot)-rot.y;
+    rot.y += Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-3*dt));
+  }
+  if (prossimo) caricaAbitante(prossimo);
+  if (!qui || dt<=0) return;
+  // Le figure più lontane mantengono l'ultima posa.
+  abitantiBosco.sort((a,b)=>a.d-b.d);
+  let attivi = 0;
+  for (const p of abitantiBosco){
+    if (!p.grp || !p.grp.visible) continue;
+    if (++attivi>5 || (p.d>30 && attivi>1)) break;
+    if (p.d<=4 && !p.salutato && G.state==='play'){
+      p.salutato = true;
+      p.gesto.reset().play().crossFadeFrom(p.idle,.2,false);
+    }
+    p.mx.update(dt);
+    if (p.gesto.paused){
+      p.gesto.stop();
+      p.idle.reset().play();
+      p.mx.update(0);
+    }
+  }
+}
+
 function frame(now){
   const cameraDt = Math.min(.05, (now - last)/1000 || 0); last = now;
   let dt = cameraDt;
@@ -5739,14 +6129,17 @@ function frame(now){
   if (G.rush > 0){ if (G.state !== 'play' || B.dead) endRush(); else { G.rush -= cameraDt; if (G.rush <= 0) endRush(); } }
   if (QK.on) dt *= .12;   // barra armi o ruota poteri aperte: il tempo rallenta
   if (G.state === 'play' && dt > 0) update(dt);
-  arciere(G.state === 'talk' ? cameraDt : dt);
+  aggiornaBosco(dt);
+  famScena(cameraDt);
+  if (TK.incontro) tkFilm(cameraDt);
+  else arciere(G.state === 'talk' ? cameraDt : dt);
   if (G.state === 'gateReveal') updateGateReveal(cameraDt);
   if (G.state === 'portalLoad') updatePortalJourney(cameraDt);
   updateBestiary();
   render(G.state === 'play' || G.state === 'menu' ? dt : G.state === 'talk' ? cameraDt : G.state === 'pause' && PM.cam ? cameraDt : 0);
   requestAnimationFrame(frame);
 }
-if (location.hostname === 'localhost') window.__dbg = {G, B, ENT, BREAK, PROG, rt, startRush, hurt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
+if (location.hostname === 'localhost') window.__dbg = {abitantiBosco, blocked, groundAt, G, B, ENT, BREAK, PROG, rt, startRush, hurt, RUNES, GATE, keys, touch, joy, newGame, THREE, cam, R, scene, get model(){ return model; }, get wood(){ return woodGround; },
   step:(n, dt) => { for (let i=0;i<n;i++){ update(dt || 1/60); render(dt || 1/60); } return {x:+B.x.toFixed(2), y:+B.y.toFixed(2), z:+B.z.toFixed(2), hp:B.hp, st:B.state, runes:G.runes}; },
   setYaw:v => { camYaw = v; }};
 requestAnimationFrame(frame);
