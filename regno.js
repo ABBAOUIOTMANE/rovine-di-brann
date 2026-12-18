@@ -77,46 +77,28 @@ function buildRegno(THREE, opts = {}) {
     for(const k of [-1,1])colliders.push(rect(x+k*2.68,z,.48,12,1.65));
   }
   // Cortine, torri e aperture
-  function wall(x,z,X,Z,h=7){
-    const l=segment(x,z,X,Z),n=Math.ceil(l/1.65);
-    box(stone,0,h/2,0,l,h,1.55);
-    for(const y of [.5,h-.65,h])box(y===h?trim:0x898287,0,y,0,l,.27,1.86);
-    for(let j=0;j<n;j++){
-      const u=l*((j+.5)/n-.5);
-      box(stone,u,h+.48,0,.88,1,1.48);
-      if(j%3===0)box(0x958c89,u,h*.45,0,.57,h*.9,2);
-      circle(x+(X-x)*(j+.5)/n,z+(Z-z)*(j+.5)/n,1.13,h+1);
-    }
-    at();
+  const moduli={};
+  function modello(nome,x,z,rot,k,kx=k,y=0){
+    (moduli[nome]??=[]).push({x,z,rot,k,kx,y});
   }
-  const flags=[];
-  function tower(x,z,y,r,h,roof,flag=false){
-    at(x,y,z);
-    cyl(stone,0,h/2,0,r,h,r,14);
-    for(const a of [.45,h-2.8,h-.4])cyl(trim,0,a,0,r*1.1,.42,r*1.08,14);
-    cyl(0x968a86,0,h-1.4,0,r*1.08,1.7,r*1.1,14);
-    for(let j=0;j<12;j++){
-      const a=j*pi/6,s=Math.sin(a),c=Math.cos(a);
-      box(stone,s*r,h+.25,c*r,r*.32,.88,.57,a);
-      if(j%2===0){
-        box(dark,s*r,h-4.6,c*r,.58,1.86,.19,a);
-        box(glass,s*(r+.11),h-4.55,c*(r+.11),.28,1.44,.09,a);
-      }
-    }
-    if(roof){
-      cyl(roof,0,h+r*.8,0,r*1.28,r*1.85,r*.26,14);
-      cyl(roof,0,h+r*1.98,0,r*.37,r*.86,0,14);
-      cyl(gold,0,h+r*2.38,0,.16,.42);
-    }
-    if(flag){
-      const b=h+(roof?r*2.4:0);
-      cyl(wood,0,b+1.3,0,.067,3);flags.push([x,y+b+2.7,z]);
-    }
-    circle(x,z,r,y+h);at();
+  function wall(x,z,X,Z,h=7){
+    const l=Math.hypot(X-x,Z-z),n=Math.ceil(l/1.65);
+    for(let j=0;j<n;j++)circle(x+(X-x)*(j+.5)/n,z+(Z-z)*(j+.5)/n,1.13,h+1);
+  }
+  // Centri delle torri esterne del GLB a x circa -0.412 e +0.400.
+  // Tre campate sul fronte sud seguono la curva tra porta e fianco.
+  const giunti=[[6,-2.7],[21.4,-3.9],[35.6,-8.7],[48,-17],[51.5,-31],
+    [55,-45],[52,-60],[49,-75],[41,-88],[33,-101],[20.5,-102.9]];
+  for(const lato of [-1,1])for(let i=1;i<giunti.length;i++){
+    const [a,z]=giunti[i-1],[b,Z]=giunti[i],x=lato*a,X=lato*b;
+    const k=Math.hypot(X-x,Z-z)/.812;
+    // Il centro tra le due guglie cade a -0.006 lungo asse locale.
+    const t=.5+lato*.006/.812;
+    modello('mura',x+(X-x)*t,z+(Z-z)*t,Math.atan2(z-Z,X-x)+(lato<0?pi:0),k,k,-.05);
   }
   outline.forEach(([x,z],i)=>{
     if(i===6){wall(-33,-101,-20.5,-102.9);wall(20.5,-102.9,33,-101)}   // dietro il castello le mura si fermano alla terrazza
-    else{if(i&&i!==7)wall(...outline[i-1],x,z);tower(x,z,0,2,10.9,i%3===0?slate:null,i%3===0)}
+    else{if(i&&i!==7)wall(...outline[i-1],x,z);circle(x,z,2,10.9)}
   });
   function arch(z,y,closed){
     at(0,y,z);
@@ -151,7 +133,7 @@ function buildRegno(THREE, opts = {}) {
     for(let i=0;i<11;i++){
       const x=s*(5+i*1.52);
       blob(0x96857a,x,2,-79,1.7,3+rand(),1.7);
-      blob(0x618b33,x,4.7,-79,1.6,1,1.4);
+      rand(); // vecchia vegetazione della terrazza
     }
   }
   slope(0,-63,8,16,6);
@@ -295,30 +277,30 @@ function buildRegno(THREE, opts = {}) {
   for(const r of [[-.1,1.05,4.25,4.15],[-.12,.99,5.12,2.31],[-.13,3.8,2.46,1.52],[.55,-3.48,4.11,2.92]])
     fronte(-36,-55,1,...r,13.53);
   portale(-31.47,-54.89,pi/2,1.18,1.85);
-  cyl(cream,36,4,-55,3,8,1.9);cyl(red,36,9.5,-55,2.6,3.4,0);
-  circle(36,-55,3,8);box(wood,36,1.1,-52,1.4,2.2,.35);
-  for(let i=0;i<4;i++){
-    const a=i*pi/2;
-    put(cube,wood,-2.4*Math.sin(a),2.4*Math.cos(a),0,.19,4.8,.22,0,a,0,'mill');
-    put(cube,cream,-3.1*Math.sin(a)+.56*Math.cos(a),3.1*Math.cos(a)+.56*Math.sin(a),0,.96,3,.12,0,a,0,'mill');
-  }
+  // Mulino: facciata a ovest, corpo lungo e avancorpi della casa.
+  fronte(36,-55,-1,.2,-.95,8.65,4.1,14);
+  fronte(36,-55,-1,0,1.85,3.8,1.95,8);
+  fronte(36,-55,-1,-2.55,1.45,2,1.1,4);
+  fronte(36,-55,-1,4,1.8,.7,2.4,4);
+  portale(33.18,-55,-pi/2,1.4,2.25);
   // Piazza
   for(const s of [-1,1])for(let j=0;j<3;j++){
     const x=s*8,z=-24-j*6.8;
-    at(x,0,z,-s*pi/2);
-    box(oak,0,.53,0,4,1.06,1.9);
-    for(const k of [-1,1])for(const l of [-1,1])box(wood,k*1.88,1.57,l*.91,.13,3.14,.13);
-    for(let i=-4;i<=4;i++){
-      const c=i%2?cream:[red,0x337f62,0x4262a4,gold][(j+(s+1))%4];
-      for(const k of [-1,1])box(c,i*.5,3.26,k*.73,.5,.13,1.62,0,0,k*.41);
-      box(c,i*.5,2.76,1.45,.49,.42,.1);
-      blob([red,gold,0x80b438][j],i*.42,1.21,.57,.23);
-    }
-    colliders.push(rect(x,z,2,4,3.6));at();
+    const tipo=(s<0?['spezie','frutta','pesce']:['frutta','carretto','spezie'])[j];
+    modello(tipo==='carretto'?tipo:'bancarella-'+tipo,x,z,-s*pi/2,tipo==='carretto'?4.25:4.65,4.8,.05);
+    colliders.push(rect(x,z,2,4,3.6));
+    for(let i=0;i<9;i++)rand(); // merce
   }
-  cyl(trim,0,.38,-31,2.35,.76);cyl(0x56bac5,0,.77,-31,2,.06);
-  cyl(stone,0,1.47,-31,.66,1.5,.32);cyl(trim,0,2.28,-31,.51,.5,1.25);
-  blob(gold,0,2.78,-31,.39);circle(0,-31,2.35,2.8);
+  modello('fontana',0,-31,0,5.4,5.4,.04);
+  circle(0,-31,2.35,3.85);rand();
+  for(const x of [-40,40]){
+    modello('pozzo',x,-29,-Math.sign(x)*pi/3,3.72);
+    circle(x,-29,1.2,3.5);
+  }
+  for(const [x,z,a] of [[7.4,-54,0],[24.6,-26.4,.2],[-8,-27.5,1],[9,-34,.3],[-6,-5.7,0],[31.7,-52,1]]){
+    modello('casse',x,z,a,1.92);
+    colliders.push(rect(x,z,1.28,1.28,1.5));
+  }
 
   for(const s of [-1,1]){
     for(const [x,z] of [[30,-14],[41,-36],[31,-76]]){
@@ -343,30 +325,39 @@ function buildRegno(THREE, opts = {}) {
       circle(x,z,.15,3);
       if(z===-18||z===-62)box(oak,x,1.62,z,1.64,.45,.17,0,.09);
     }
-    for(let [x,z] of [[17,-15],[17,-34],[25,-18],[40,-23],[44,-29],[45,-41],[44,-56],[38,-62],[35,-69],[24,-73],[9,-70],[26,-87],[6,-57],[26,-38]]){
-      if(s>0&&x===6){x=25.5;z=-54}   // l'albero davanti alla bottega si sposta
-      const h=3+rand()*2,r=1.7+rand(),c=z===-34?(s<0?0xed87a4:0xf28532):[0x498932,0x296947,0x79a935][Math.floor(rand()*3)];
-      if(z===-34||(s<0&&x===26&&z===-38)||x===25||(s<0&&x===40)||(s>0&&[35,24,26].includes(x)&&z<=-69)){
-        for(let i=0;i<4;i++)rand(); // chioma e tre rami
-        continue;
-      }
-      cyl(wood,x*s,h/2,z,.36,h,.22,7);circle(x*s,z,.39,h);
-      blob(c,x*s,h+.9,z,r,r*1.14,r);
-      for(let j=0;j<3;j++)blob(c,x*s+Math.sin(j*2)*r*.69,h,z+Math.cos(j*2)*r*.69,r*.68);
-    }
+    // 14 alberi, tre estrazioni e quattro blob ciascuno, salvo un colore fisso.
+    for(let i=0;i<97;i++)rand();
     for(let i=0;i<42;i++){
-      const x=s*(i%2?16+rand()*2:5+rand()*2),z=-7-rand()*64;
+      rand();const z=-7-rand()*64;
       if(Math.abs(z+31)<4||Math.abs(z+48)<4||Math.abs(z+61)<3)continue;
-      if((Math.abs(x)>14&&Math.abs(z+40)<5)||(Math.abs(x)>15&&Math.abs(z+22)<4)){
-        for(let j=0;j<10;j++)rand(); // cespuglio e tre fiori
-        continue;
-      }
-      const giu=s>0&&x<17.5&&z<-51&&z>-60?9:0;   // niente cespugli davanti e dentro la bottega delle armi
-      blob(0x588f32,x,.39-giu,z,.91,.72,.72);
-      for(let j=0;j<3;j++)blob(j?cream:0xf57979,x+rand()-.5,.89-giu,z+rand()*.63,.13);
-      cyl(cream,x-s,.19-giu,z,.09,.38);cyl([red,0x875aaf,0x507bd0][i%3],x-s,.44-giu,z,.28,.29,.05,7);
+      for(let j=0;j<10;j++)rand();
     }
   }
+  // Sedi scelte fuori da strade, ingressi e orti. Variazioni indipendenti dal paese.
+  let verde=opts.seed??7241;
+  const varia=()=>((verde=Math.imul(verde,1664525)+1013904223>>>0)/4294967296);
+  function pianta(tipo,x,z,k,r,base=0){
+    const a=varia()*2*pi,scala=k*(.87+.26*varia());
+    // Il centro della chioma nei GLB non coincide sempre col piede del tronco.
+    const [u,v]={giovane:[0,0],tondo:[-.005,.073],nuvole:[-.08,.10],quercia:[.08,-.01]}[tipo];
+    const c=Math.cos(a)*scala,b=Math.sin(a)*scala;
+    modello('albero-'+tipo,x-u*c-v*b,z+u*b-v*c,a,scala,scala,-base*scala-.04);
+    circle(x,z,r*scala/k,3.5);
+  }
+  for(const s of [-1,1]){
+    for(const [x,z] of [[5.6,-9],[5.7,-16],[17,-16],[17.6,-27],[17.6,-33.5],[6,-66]])
+      pianta('giovane',s*x,z,4.3,.43,.03);
+    for(const [x,z] of [[17,-9],[25,-10],[40,-18],[46,-26],[49,-40],[26,-43],[17,-52],[25,-58],[40,-63],[16,-72],[25,-92],[46,-68]])
+      pianta('nuvole',s*x,z,6.9,.55);
+    for(const [x,z] of [[43,-22],[49,-54],[10,-71],[33,-92],[55,-28],[57,-57]])
+      pianta('tondo',s*x,z,7,.63);
+    pianta('quercia',s*43,-57,7.3,.67,.03);
+    for(const [x,z] of [[5,-8],[6,-10],[6,-15],[12,-17],[16,-12],[18,-17],[17.7,-26],[15,-26],[17,-35],[24,-14],[26,-12],[35,-13],[41,-19],[45,-25],[49,-31],[47,-40],[33,-43],[28,-43],[24,-42],[10,-44],[7,-52.5],[17,-54],[26,-57],[39,-62],[44,-56],[48,-55],[7,-65],[11,-72],[15,-73],[18,-76],[25,-91],[34,-92]]){
+      const k=1+varia()*.75;
+      modello('cespuglio',s*x,z,varia()*2*pi,k);
+    }
+  }
+  for(const [x,z] of [[-25,-70],[-39,-70],[-30,-85],[-39,-81]])pianta('tondo',x,z,7,.62);
   const moving={};
   for(const [key,b] of Object.entries(batches)){
     const g=new T.BufferGeometry();
@@ -374,15 +365,11 @@ function buildRegno(THREE, opts = {}) {
     g.setIndex(b.i);
     const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.88,flatShading:true});
     if(key==='light')m.emissive.setHex(0xff982f);
-    const mesh=moving[key]=new T.Mesh(g,m);mesh.castShadow=key==='solid'||key==='mill';mesh.receiveShadow=true;
+    const mesh=moving[key]=new T.Mesh(g,m);mesh.castShadow=key==='solid';mesh.receiveShadow=true;
     group.add(mesh);
   }
-  moving.mill.position.set(36,6.1,-51.8);
   moving.antaS.position.set(-2.6,6,-84.1);moving.antaD.position.set(2.6,6,-84.1);
   const porta={x:0,z:-84.1,aperta:false,k:0};
-  const cloth=new T.PlaneGeometry(2.5,1.26,10,2).translate(1.25,-.63,0);
-  const fabric=new T.MeshStandardMaterial({color:red,side:T.DoubleSide});
-  for(const p of flags){const flag=new T.Mesh(cloth,fabric);flag.position.set(...p);group.add(flag)}
   const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
   const ctx=canvas.getContext('2d'),grad=ctx.createRadialGradient(32,32,1,32,32,32);
   grad.addColorStop(0,'#fff');grad.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);
@@ -391,19 +378,15 @@ function buildRegno(THREE, opts = {}) {
   let elapsed=0;
   function update(dt=0,time){
     elapsed=time??elapsed+dt;
-    moving.mill.rotation.z=elapsed*.49;
     porta.k+=((porta.aperta?1:0)-porta.k)*Math.min(1,dt*3.2);
     moving.antaS.rotation.y=porta.k*1.46;moving.antaD.rotation.y=-porta.k*1.46;
     moving.foam.position.x=-.62*Math.sin(elapsed*1.6);
-    const a=cloth.attributes.position;
-    for(let i=0;i<a.count;i++){const x=a.getX(i);a.setZ(i,.16*x*Math.sin(4*x-5*elapsed))}
-    a.needsUpdate=true;
     puffs.forEach((p,i)=>{
       const u=(elapsed*.28+i*.37)%1;
       p.position.copy(smoke[i]);p.position.y+=u*3;p.position.x+=u*u*1.6;
       p.scale.setScalar(.85+u*2);p.material.opacity=.52*(1-u);
     });
   }
-  update();return {group,colliders,floors,update,porta};
+  update();return {group,moduli,colliders,floors,update,porta};
 }
 

@@ -3073,6 +3073,7 @@ const REGNO_O = {x:0, y:1.8, z:-44};
 const REGNO_S = {r:null, woods:null};
 // edifici del villaggio fatti con Hunyuan (GLB in base64): k = metri per unita', posizione rispetto alla porta sud. Ingombri e porte in regno.js
 const EDIFICI = [
+  {file:'mulino.b64.txt', k:14.5,x:36,y:-.03,z:-55,rot:-Math.PI/2},
   {file:'casa-posta.b64.txt', k:12,x:14,y:-.03,z:-39,rot:-Math.PI/2},
   {file:'casa-uccelli.b64.txt', k:11,x:-30.5,y:-.03,z:-39,rot:0},
   {file:'castello.b64.txt',     k:42,   x:-1.26, y:5.93, z:-97.2, rot:0},            // l'arco d'ingresso cade a x 0
@@ -3087,6 +3088,31 @@ const EDIFICI = [
   {file:'negozio-pozioni.b64.txt', k:11,x:-16,y:-.03,z:-40,rot:Math.PI/2},
   {file:'torre-mago.b64.txt', k:14.5,x:-36,y:-.03,z:-55,rot:Math.PI}
 ];
+function materialeEdificio(mat, variante){
+  if(variante && mat.map){
+    mat=mat.clone();
+    mat.map=variante;
+  }
+  if(mat.map){
+    mat.map.encoding=THREE.sRGBEncoding;
+    mat.map.anisotropy=4;
+  }
+  return mat;
+}
+// Compensa le alte luci di ACES solo nei texel del fogliame.
+function fogliame(map){
+  const c=document.createElement('canvas'), ctx=c.getContext('2d');
+  c.width=map.image.width; c.height=map.image.height;
+  ctx.drawImage(map.image,0,0);
+  const img=ctx.getImageData(0,0,c.width,c.height), d=img.data;
+  for(let i=0;i<d.length;i+=4){
+    const r=d[i],g=d[i+1],b=d[i+2];
+    const w=Math.min(1,Math.max(0,(g-r+22)/35),Math.max(0,(g-b)/50));
+    d[i]=r*(1-.48*w); d[i+1]=g*(1-.29*w); d[i+2]=b*(1-.58*w);
+  }
+  ctx.putImageData(img,0,0);
+  map.image=c; map.needsUpdate=true;
+}
 const risorseEdifici = new Map();
 function risorsaEdificio(file){
   if (!risorseEdifici.has(file)){
@@ -3106,7 +3132,62 @@ function risorsaEdificio(file){
   }
   return risorseEdifici.get(file);
 }
+// In r128 il frustum non scarta le singole istanze. Compatta solo quando
+// cambia la selezione, con un margine per le ombre ai bordi dello schermo.
+const gruppiRegno=[], vistaRegno=new THREE.Frustum(), vpRegno=new THREE.Matrix4();
+const sferaRegno=new THREE.Sphere();
+function moduliVisibili(camera){
+  vistaRegno.setFromProjectionMatrix(vpRegno.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for(const {mesh,elementi,indici} of gruppiRegno){
+    let n=0,modifica=false;
+    for(let i=0;i<elementi.length;i++){
+      const e=elementi[i];
+      sferaRegno.copy(e.sfera).applyMatrix4(mesh.matrixWorld);
+      if(!vistaRegno.intersectsSphere(sferaRegno))continue;
+      if(indici[n]!==i){
+        mesh.setMatrixAt(n,e.matrice);
+        indici[n]=i;
+        modifica=true;
+      }
+      n++;
+    }
+    mesh.count=n;
+    if(modifica)mesh.instanceMatrix.needsUpdate=true;
+  }
+}
 function edificiCarica(g){
+  for (const [nome,pose] of Object.entries(REGNO_S.r.moduli)){
+    if (pose.carica) continue;
+    pose.carica=true;
+    risorsaEdificio(nome+'.b64.txt').then(base=>{
+      // I modelli modulari hanno una sola mesh, con trasformazione identit?.
+      const src=base.getObjectByProperty('isMesh',true);
+      const mat=materialeEdificio(src.material);
+      if(nome.startsWith('albero-')||nome==='cespuglio')fogliame(mat.map);
+      // Le isole UV delle mura sono strisce sottili: i mip mescolano pietra e tetti.
+      if(nome==='mura'){
+        mat.map.minFilter=THREE.LinearFilter;
+        mat.map.generateMipmaps=false;
+      }
+      const mesh=new THREE.InstancedMesh(src.geometry,mat,pose.length);
+      mesh.name=nome;
+      mesh.castShadow=mesh.receiveShadow=true;
+      const obj=new THREE.Object3D();
+      src.geometry.computeBoundingSphere();
+      const elementi=pose.map(({x,y,z,rot,k,kx},i)=>{
+        obj.position.set(x,y,z);
+        obj.rotation.y=rot;
+        obj.scale.set(kx,k,k);
+        obj.updateMatrix();
+        mesh.setMatrixAt(i,obj.matrix);
+        const sfera=src.geometry.boundingSphere.clone().applyMatrix4(obj.matrix);
+        sfera.radius+=2;
+        return {sfera,matrice:obj.matrix.clone()};
+      });
+      gruppiRegno.push({mesh,elementi,indici:elementi.map((_,i)=>i)});
+      g.add(mesh);
+    }).catch(err=>{pose.carica=false;console.warn(nome,err)});
+  }
   for (const e of EDIFICI){
     if (e.carica) continue;
     e.carica = true;
@@ -3115,11 +3196,7 @@ function edificiCarica(g){
       m.traverse(q => {
         if (!q.isMesh) return;
         q.castShadow = q.receiveShadow = true;
-        if (map && q.material.map){
-          q.material = q.material.clone();
-          q.material.map = map;
-        }
-        if (q.material.map) q.material.map.anisotropy = 4;
+        q.material=materialeEdificio(q.material,map);
       });
       m.scale.setScalar(e.k); m.position.set(e.x, e.y, e.z); m.rotation.y = e.rot; g.add(m);
     }).catch(err => { e.carica = false; console.warn(e.file, err); });
@@ -5278,6 +5355,10 @@ function render(dt){
   }
   famUpdate(dt);
   contacts.instanceMatrix.needsUpdate = contacts.count > 0;
+  if(gruppiRegno.length && G.chapter===2){
+    cam.updateMatrixWorld();
+    moduliVisibili(cam);
+  }
   R.render(scene, cam);
 
   if (G.flash > 0) G.flash -= dt;
