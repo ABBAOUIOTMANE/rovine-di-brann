@@ -115,8 +115,8 @@ function buildRegno(THREE, opts = {}) {
     circle(x,z,r,y+h);at();
   }
   outline.forEach(([x,z],i)=>{
-    if(i)wall(...outline[i-1],x,z);
-    tower(x,z,0,2,10.9,i%3===0?slate:null,i%3===0);
+    if(i===6){wall(-33,-101,-20.5,-102.9);wall(20.5,-102.9,33,-101)}   // dietro il castello le mura si fermano alla terrazza
+    else{if(i&&i!==7)wall(...outline[i-1],x,z);tower(x,z,0,2,10.9,i%3===0?slate:null,i%3===0)}
   });
   function arch(z,y,closed){
     at(0,y,z);
@@ -141,11 +141,13 @@ function buildRegno(THREE, opts = {}) {
   arch(-2,0,false);
 
   // Terrazza e scalinata
-  box(0x91837b,0,2.9,-91,42,5.8,24);
-  box(0x8db84e,0,5.85,-91,42,.3,24);
-  floors.push(rect(0,-91,42,24,6));
+  box(0x91837b,0,2.9,-95.75,42,5.8,33.5);
+  box(0x8db84e,0,5.85,-95.75,42,.3,33.5);
+  floors.push(rect(0,-95.75,42,33.5,6));
+  box(stone,0,6.45,-112.3,42,.9,.5);box(trim,0,6.95,-112.3,42.2,.16,.7);colliders.push(rect(0,-112.3,42,.5,7.4));
   for(const s of [-1,1]){
-    colliders.push(rect(s*12.5,-79,17,.4,6),rect(s*21,-91,.4,24,6));
+    colliders.push(rect(s*12.5,-79,17,.4,6),rect(s*20.8,-95.75,.5,33.5,7.4));
+    box(stone,s*20.8,6.45,-95.75,.5,.9,33.5);box(trim,s*20.8,6.95,-95.75,.7,.16,33.6);
     for(let i=0;i<11;i++){
       const x=s*(5+i*1.52);
       blob(0x96857a,x,2,-79,1.7,3+rand(),1.7);
@@ -160,17 +162,21 @@ function buildRegno(THREE, opts = {}) {
   }
   for(const s of [-1,1]){
     colliders.push(rect(s*4,-71,.46,16,6.6));
-    wall(4*s,-83,16*s,-83,13);wall(16*s,-83,16*s,-97,13);
-    tower(16*s,-83,6,2.65,13,slate,true);tower(16*s,-97,6,2.8,16,slate);
-    tower(5.8*s,-83,6,2.1,10,slate);
   }
-  arch(-83,6,true);wall(-16,-97,16,-97,13);
-  box(trim,0,15,-92,15,18,10);colliders.push(rect(0,-92,15,10,24));
-  for(const y of [15,22,24])box(stone,0,y,-92,15.8,.54,10.8);
-  for(let i=-3;i<=3;i++)for(const y of [18,20.5]){
-    box(dark,i*2,y,-86.96,1.1,2,.2);box(glass,i*2,y,-86.83,.72,1.7,.1);
+  // Castello: modello castello.b64.txt (il gioco lo mette in CASTELLO), qui ingombro, corridoio d'ingresso e porta a due ante
+  for(let z=-79.4;z>-83;z-=.9)for(let i=-2;i<=2;i++)box((i+Math.round(z*10/9))%2?trim:0xc2b3a5,i*.95,6.01,z,.88,.05,.82);
+  box(0x8f8a88,0,5.97,-91.6,16,.1,13.4);box(0x8f8a88,0,5.97,-84,5.4,.1,2.4);box(0x8f8a88,1,5.97,-103.2,18,.1,10);   // lastricato del corridoio
+  for(let j=0;j<17;j++)for(let i=j<2?-2:-8;i<=(j<2?2:8);i++)box((i*3+j*5)%4?stone:0x9a9290,i*.95+(j%2?.24:-.24),6.02,-83.3-j*.9,.9,.05,.84);
+  colliders.push(rect(-9.3,-96.8,13.9,28.8,40),rect(7.95,-96.8,11.2,28.8,40),rect(0,-103.3,4.8,15.8,40));
+  for(const s of [-1,1]){
+    const k=s<0?'antaS':'antaD',P=(c,x,y,z,w,h,d)=>put(cube,c,x,y,z,w,h,d,0,0,0,k);
+    for(let j=0;j<6;j++){
+      const u=(j+.5)*.43,h=2.5+2.4*Math.sqrt(1-(u/2.66)**2);          // u = distanza dal centro dell'arco
+      P(j%2?wood:0x74422e,s*(u-2.6),h/2,0,.42,h,.2);
+    }
+    for(const y of [.7,2.3])for(const f of [-1,1])P(dark,-s*1.32,y,f*.12,2.5,.2,.06);
+    for(const f of [-1,1])P(gold,-s*2.28,1.45,f*.17,.16,.34,.12);
   }
-  tower(0,-92,23,4.1,6,slate,true);
   // Case, facciate rivolte alle strade
   const smoke=[], roofs=[red,0x296f79,slate,0x754974,0xd3983d,0xc45c33];
   function house(x,z,a,type){
@@ -217,12 +223,78 @@ function buildRegno(THREE, opts = {}) {
     colliders.push(rect(x,z,w*co+d*si,d*co+w*si,h+r));at();
   }
   for(const s of [-1,1]){
-    house(s*10,-13,-s*pi/2,s>0?0:1);house(s*12,-22,-s*pi/2,2);
-    house(s*13,-39,-s*pi/2,s>0?4:0);house(s*30,-22,pi,5);
-    house(s*31,-39,0,s>0?1:4);house(s*12,-56,-s*pi/2,1);
-    house(s*29,-67,0,s>0?3:0);
+    for(let i=0;i<8;i++)rand(); // due case dell'orologio
+    if(s<0)for(let i=0;i<4;i++)rand(); // negozio
+    else for(let i=0;i<3;i++)rand(); // posta, ex casa tipo 4 ad altezza fissa
+    for(let i=0;i<4;i++)rand(); // gilda e locanda
+    if(s<0)for(let i=0;i<3;i++)rand(); // allevatore, ex tipo 4
+    else house(31,-39,0,1);
+    if(s<0)house(-12,-56,pi/2,1);else for(let i=0;i<4;i++)rand();   // a est c'e' la bottega delle armi (stessi numeri casuali per le altre case)
+    if(s<0)house(-29,-67,0,0);else for(let i=0;i<4;i++)rand(); // tempio
   }
-  tower(-36,-55,0,2.4,8,red);
+  // Bottega delle armi: modello bottega-armi.b64.txt (messo dal gioco in EDIFICI), qui ingombro e porta chiusa
+  colliders.push(rect(12.05,-57,6.4,4.1,10),rect(8.6,-55.9,.9,1.5,4),rect(12.4,-53.6,4.9,2.9,5));
+  at(9.1,0,-57.46,-pi/2);
+  for(let i=-2;i<=2;i++)box(i%2?wood:0x74422e,i*.27,(1.55+.95*Math.pow(1-Math.abs(i)/2.9,.7))/2,0,.265,1.55+.95*Math.pow(1-Math.abs(i)/2.9,.7),.1);
+  for(const y of [.5,1.45])box(dark,0,y,.06,1.3,.12,.05);
+  box(gold,.46,1.05,.09,.1,.2,.1);at();
+  // Piante misurate sotto i 2,1 m. Coordinate locali del villaggio.
+  // Gilda: retro, corpo centrale e ali laterali.
+  colliders.push(rect(-35.05,-20.75,6,11.4,19.69),rect(-30.1,-20.75,4.2,13.5,19.69),
+    rect(-26.9,-20.75,3.8,14.9,19.69));
+  // Locanda: sala, ala posteriore, ingresso e veranda.
+  colliders.push(rect(28.9,-20.95,4.2,13.5,14.22),rect(32.1,-16.8,4.1,5.2,14.22),
+    rect(25.85,-23.35,2.2,3.6,14.22),rect(26,-17.6,2,7.1,14.22));
+  // Tempio: abside, transetto, navata e torrette.
+  colliders.push(rect(31.52,-85.7,6.9,5.5,21.42),rect(31.52,-79,18.5,9,21.42),
+    rect(31.52,-70.5,9.7,10,21.42),rect(31.52,-65.25,11,2.5,21.42));
+
+  // Porte statiche nello stesso batch del legno delle case.
+  function portale(x,z,a,w,h,ogiva=false){
+    at(x,0,z,a);
+    const passo=w/12;
+    for(let i=0;i<12;i++){
+      const u=(i-5.5)*passo,t=Math.max(0,Math.abs(u)-passo/2)*2/w;
+      const cima=ogiva?h-1.6*(1-Math.sqrt(1-t)):h-.75*(1-Math.sqrt(1-t*t));
+      box(i%2?wood:0x78442a,u,cima/2,0,passo,cima,.12);
+    }
+    for(const s of [-1,1]){
+      for(const y of [.42,1.58])box(dark,s*w*.285,y,.08,w*.4,.1,.05);
+      box(gold,s*.14,1.04,.11,.09,.18,.09);
+    }
+    if(ogiva)box(dark,0,3.08,.08,w,.14,.05); // lunetta sopra le ante
+    at();
+  }
+  portale(-25.47,-20.75,pi/2,2,3.15);
+  portale(25.23,-23.35,-pi/2,1.46,2.5);
+  portale(31.52,-64.54,0,2.14,4.95,true);
+  // Pianta in assi di facciata: u verso destra, v verso la strada.
+  function fronte(x,z,s,u,v,w,d,h){
+    colliders.push(rect(x+s*v,z-s*u,d,w,h));
+  }
+  for(const s of [-1,1])for(const [x,z] of [[-10*s,-13],[-14*s,-22]]){
+    fronte(x,z,s,-1.06,-.03,2.54,5.78,9.24);
+    fronte(x,z,s,1.28,-.03,2.2,4.2,9.24);
+    fronte(x,z,s,-.12,-.04,5.85,1.76,9.24);
+    portale(x+s*2.08,z-s*1.04,s*pi/2,1.04,1.83);
+  }
+  // Posta: torre, passaggio chiuso e corpo a due piani.
+  for(const r of [[-3.65,-.06,3,2.96],[-1.2,-.04,2,1.98],[2,-.06,4.56,4.92]])
+    fronte(14,-39,-1,...r,10.1);
+  portale(12.56,-42.83,-pi/2,.76,1.76);
+  portale(13.09,-40.58,-pi/2,2.04,1.94);
+  // Allevatore di uccelli, affacciato sulla strada dell'orto.
+  colliders.push(rect(-30.31,-39.02,8.76,4.2,9.03));
+  portale(-27.41,-36.95,0,.94,2.2);
+  // Negozio, vetrina e oggetti ai lati della porta.
+  for(const r of [[-.55,-.42,5.96,6.52],[2.99,-.84,1.22,3.55],[3.85,-.88,.62,2.5],
+    [-2.46,3.64,.86,1.62],[-1.85,3.07,.7,.62],[1.24,3.37,1.61,1.34]])
+    fronte(-16,-40,1,...r,8.96);
+  portale(-13.19,-39.51,pi/2,1.51,2.22);
+  // Torre: base arrotondata, ingresso e annesso.
+  for(const r of [[-.1,1.05,4.25,4.15],[-.12,.99,5.12,2.31],[-.13,3.8,2.46,1.52],[.55,-3.48,4.11,2.92]])
+    fronte(-36,-55,1,...r,13.53);
+  portale(-31.47,-54.89,pi/2,1.18,1.85);
   cyl(cream,36,4,-55,3,8,1.9);cyl(red,36,9.5,-55,2.6,3.4,0);
   circle(36,-55,3,8);box(wood,36,1.1,-52,1.4,2.2,.35);
   for(let i=0;i<4;i++){
@@ -250,6 +322,8 @@ function buildRegno(THREE, opts = {}) {
 
   for(const s of [-1,1]){
     for(const [x,z] of [[30,-14],[41,-36],[31,-76]]){
+      // Ogni orto sostituito consumava un rand per ciascuna delle 9 x 7 piante.
+      if(z===-14||(s>0&&z===-76)){for(let i=0;i<63;i++)rand();continue}
       const X=x*s;
       box(0x88502d,X,.07,z,10,.12,5);
       for(let j=-4;j<=4;j++){
@@ -269,8 +343,13 @@ function buildRegno(THREE, opts = {}) {
       circle(x,z,.15,3);
       if(z===-18||z===-62)box(oak,x,1.62,z,1.64,.45,.17,0,.09);
     }
-    for(const [x,z] of [[17,-15],[17,-34],[25,-18],[40,-23],[44,-29],[45,-41],[44,-56],[38,-62],[35,-69],[24,-73],[9,-70],[26,-87],[6,-57],[26,-38]]){
+    for(let [x,z] of [[17,-15],[17,-34],[25,-18],[40,-23],[44,-29],[45,-41],[44,-56],[38,-62],[35,-69],[24,-73],[9,-70],[26,-87],[6,-57],[26,-38]]){
+      if(s>0&&x===6){x=25.5;z=-54}   // l'albero davanti alla bottega si sposta
       const h=3+rand()*2,r=1.7+rand(),c=z===-34?(s<0?0xed87a4:0xf28532):[0x498932,0x296947,0x79a935][Math.floor(rand()*3)];
+      if(z===-34||(s<0&&x===26&&z===-38)||x===25||(s<0&&x===40)||(s>0&&[35,24,26].includes(x)&&z<=-69)){
+        for(let i=0;i<4;i++)rand(); // chioma e tre rami
+        continue;
+      }
       cyl(wood,x*s,h/2,z,.36,h,.22,7);circle(x*s,z,.39,h);
       blob(c,x*s,h+.9,z,r,r*1.14,r);
       for(let j=0;j<3;j++)blob(c,x*s+Math.sin(j*2)*r*.69,h,z+Math.cos(j*2)*r*.69,r*.68);
@@ -278,9 +357,14 @@ function buildRegno(THREE, opts = {}) {
     for(let i=0;i<42;i++){
       const x=s*(i%2?16+rand()*2:5+rand()*2),z=-7-rand()*64;
       if(Math.abs(z+31)<4||Math.abs(z+48)<4||Math.abs(z+61)<3)continue;
-      blob(0x588f32,x,.39,z,.91,.72,.72);
-      for(let j=0;j<3;j++)blob(j?cream:0xf57979,x+rand()-.5,.89,z+rand()*.63,.13);
-      cyl(cream,x-s,.19,z,.09,.38);cyl([red,0x875aaf,0x507bd0][i%3],x-s,.44,z,.28,.29,.05,7);
+      if((Math.abs(x)>14&&Math.abs(z+40)<5)||(Math.abs(x)>15&&Math.abs(z+22)<4)){
+        for(let j=0;j<10;j++)rand(); // cespuglio e tre fiori
+        continue;
+      }
+      const giu=s>0&&x<17.5&&z<-51&&z>-60?9:0;   // niente cespugli davanti e dentro la bottega delle armi
+      blob(0x588f32,x,.39-giu,z,.91,.72,.72);
+      for(let j=0;j<3;j++)blob(j?cream:0xf57979,x+rand()-.5,.89-giu,z+rand()*.63,.13);
+      cyl(cream,x-s,.19-giu,z,.09,.38);cyl([red,0x875aaf,0x507bd0][i%3],x-s,.44-giu,z,.28,.29,.05,7);
     }
   }
   const moving={};
@@ -294,6 +378,8 @@ function buildRegno(THREE, opts = {}) {
     group.add(mesh);
   }
   moving.mill.position.set(36,6.1,-51.8);
+  moving.antaS.position.set(-2.6,6,-84.1);moving.antaD.position.set(2.6,6,-84.1);
+  const porta={x:0,z:-84.1,aperta:false,k:0};
   const cloth=new T.PlaneGeometry(2.5,1.26,10,2).translate(1.25,-.63,0);
   const fabric=new T.MeshStandardMaterial({color:red,side:T.DoubleSide});
   for(const p of flags){const flag=new T.Mesh(cloth,fabric);flag.position.set(...p);group.add(flag)}
@@ -306,6 +392,8 @@ function buildRegno(THREE, opts = {}) {
   function update(dt=0,time){
     elapsed=time??elapsed+dt;
     moving.mill.rotation.z=elapsed*.49;
+    porta.k+=((porta.aperta?1:0)-porta.k)*Math.min(1,dt*3.2);
+    moving.antaS.rotation.y=porta.k*1.46;moving.antaD.rotation.y=-porta.k*1.46;
     moving.foam.position.x=-.62*Math.sin(elapsed*1.6);
     const a=cloth.attributes.position;
     for(let i=0;i<a.count;i++){const x=a.getX(i);a.setZ(i,.16*x*Math.sin(4*x-5*elapsed))}
@@ -316,6 +404,6 @@ function buildRegno(THREE, opts = {}) {
       p.scale.setScalar(.85+u*2);p.material.opacity=.52*(1-u);
     });
   }
-  update();return {group,colliders,floors,update};
+  update();return {group,colliders,floors,update,porta};
 }
 

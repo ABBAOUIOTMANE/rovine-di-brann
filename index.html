@@ -3071,6 +3071,60 @@ function pontePietra(DECK){
 // REGNO_O = porta sud del villaggio nel mondo (deve combaciare con concept/mappe/mondo/regno_terreno.py, che spiana lì il terreno).
 const REGNO_O = {x:0, y:1.8, z:-44};
 const REGNO_S = {r:null, woods:null};
+// edifici del villaggio fatti con Hunyuan (GLB in base64): k = metri per unita', posizione rispetto alla porta sud. Ingombri e porte in regno.js
+const EDIFICI = [
+  {file:'casa-posta.b64.txt', k:12,x:14,y:-.03,z:-39,rot:-Math.PI/2},
+  {file:'casa-uccelli.b64.txt', k:11,x:-30.5,y:-.03,z:-39,rot:0},
+  {file:'castello.b64.txt',     k:42,   x:-1.26, y:5.93, z:-97.2, rot:0},            // l'arco d'ingresso cade a x 0
+  {file:'bottega-armi.b64.txt', k:12.5, x:12,    y:-.03, z:-56,   rot:-Math.PI/2},   // dove si comprano e vendono le armi
+  {file:'gilda.b64.txt',        k:23,   x:-30.5, y:-.03, z:-20.5, rot: Math.PI/2},
+  {file:'locanda.b64.txt',      k:18,   x:29,    y:-.03, z:-20.5, rot:-Math.PI/2},
+  {file:'tempio.b64.txt',       k:28,   x:31.5,  y:-.03, z:-75.5, rot: Math.PI/2},   // fronte originale -X
+  {file:'casa-orologio.b64.txt', tex:'casa-orologio-blu.b64.txt', k:9.3,x:-10,y:-.03,z:-13,rot:Math.PI/2},
+  {file:'casa-orologio.b64.txt', k:9.3,x:10,y:-.03,z:-13,rot:-Math.PI/2},
+  {file:'casa-orologio.b64.txt', tex:'casa-orologio-giallo.b64.txt', k:9.3,x:-14,y:-.03,z:-22,rot:Math.PI/2},
+  {file:'casa-orologio.b64.txt', tex:'casa-orologio-verde.b64.txt', k:9.3,x:14,y:-.03,z:-22,rot:-Math.PI/2},
+  {file:'negozio-pozioni.b64.txt', k:11,x:-16,y:-.03,z:-40,rot:Math.PI/2},
+  {file:'torre-mago.b64.txt', k:14.5,x:-36,y:-.03,z:-55,rot:Math.PI}
+];
+const risorseEdifici = new Map();
+function risorsaEdificio(file){
+  if (!risorseEdifici.has(file)){
+    const p = new Promise((ok,err) => {
+      if (file.startsWith('casa-orologio-')){
+        new THREE.FileLoader().load(file, txt => {
+          new THREE.TextureLoader().load('data:image/jpeg;base64,'+txt.trim(), map => {
+            map.encoding = THREE.sRGBEncoding;
+            map.flipY = false;
+            ok(map);
+          }, undefined, err);
+        }, undefined, err);
+      } else loadGlb(file, data => ok(data.scene), undefined, err);
+    });
+    risorseEdifici.set(file,p);
+    p.catch(() => risorseEdifici.delete(file));
+  }
+  return risorseEdifici.get(file);
+}
+function edificiCarica(g){
+  for (const e of EDIFICI){
+    if (e.carica) continue;
+    e.carica = true;
+    Promise.all([risorsaEdificio(e.file), e.tex && risorsaEdificio(e.tex)]).then(([base,map]) => {
+      const m = base.clone();
+      m.traverse(q => {
+        if (!q.isMesh) return;
+        q.castShadow = q.receiveShadow = true;
+        if (map && q.material.map){
+          q.material = q.material.clone();
+          q.material.map = map;
+        }
+        if (q.material.map) q.material.map.anisotropy = 4;
+      });
+      m.scale.setScalar(e.k); m.position.set(e.x, e.y, e.z); m.rotation.y = e.rot; g.add(m);
+    }).catch(err => { e.carica = false; console.warn(e.file, err); });
+  }
+}
 function regnoUpdate(dt){
   if (G.chapter !== 2 || !woods || typeof buildRegno !== 'function') return;
   if (REGNO_S.woods !== woods){
@@ -3082,6 +3136,7 @@ function regnoUpdate(dt){
       const ca = m.geometry.attributes.color; if (ca && !ca.lin){ for (let i = 0; i < ca.array.length; i++) ca.array[i] = Math.pow(ca.array[i], 2.2); ca.lin = true; ca.needsUpdate = true; }
       for (const mt of [].concat(m.material)) if (!mt.lin){ mt.color.convertSRGBToLinear(); if (mt.emissive) mt.emissive.convertSRGBToLinear(); mt.lin = true; } });
     woods.add(g);
+    edificiCarica(g);
     for (const c of REGNO_S.r.colliders) SURF.push(c.c ? {c:true, x:c.x + ox, z:c.z + oz, r:c.r, top:oy + c.top, bottom:oy - 1, regno:true}
       : {c:false, x0:c.x0 + ox, x1:c.x1 + ox, z0:c.z0 + oz, z1:c.z1 + oz, top:oy + c.top, bottom:oy - 1, regno:true});
     for (const f of REGNO_S.r.floors){
@@ -3090,6 +3145,8 @@ function regnoUpdate(dt){
       SURF.push(s);
     }
   }
+  const pt = REGNO_S.r.porta, pd = Math.hypot(B.x - pt.x - REGNO_O.x, B.z - pt.z - REGNO_O.z);   // la porta del castello si apre quando l'eroe si avvicina
+  if (B.y > REGNO_O.y + 4) pt.aperta = pd < (pt.aperta ? 14 : 5.5); else pt.aperta = false;
   REGNO_S.r.update(dt, G.time);
 }
 // ---------- casa del Guardiano Pigna: dentro la capanna della riva (livello 2) ----------
@@ -6009,8 +6066,8 @@ const abitantiBosco = [
   {chi:'Aceryn',  nome:'spadaccina-acero',   file:'png-spadaccina-acero.b64.txt',   alt:1.75, cima:.975,         x:-18.7, z:-32.7, rot:1.3},        // sotto l'albero rosa, a ovest
   {chi:'Valdren', nome:'cavaliere-smeraldo', file:'png-cavaliere-smeraldo.b64.txt', alt:1.86, cima:.975,         x:4.9,   z:-59.4, rot:-.6},        // ai piedi della scalinata
   {chi:'Vesper',  nome:'duellante-notte',    file:'png-duellante-notte.b64.txt',    alt:1.80, cima:.975,         x:-22.4, z:-59.6, rot:1},          // in disparte, a nord-ovest
-  {chi:'Carilia', nome:'campanara',          file:'png-campanara.b64.txt',          alt:1.80, cima:.985,         x:27,    z:-62.6, rot:-.3},        // davanti alla cappella
-  {chi:'Gorvald', nome:'custode-maglio',     file:'png-custode-maglio.b64.txt',     alt:2.50, cima:.97,  r:1.25, x:2.3,   z:-80.9, rot:-.15, su:6}  // davanti al portone del castello
+  {chi:'Carilia', nome:'campanara',          file:'png-campanara.b64.txt',          alt:1.80, cima:.985,         x:27,    z:-62.6, rot:-.3},        // di lato al tempio
+  {chi:'Gorvald', nome:'custode-maglio',     file:'png-custode-maglio.b64.txt',     alt:2.50, cima:.97,  r:1.25, x:3.7,   z:-80.6, rot:-.15, su:6}  // davanti al portone del castello
 ];
 for (const p of abitantiBosco){ p.x += REGNO_O.x; p.z += REGNO_O.z; }
 let boscoInCarica = false;
